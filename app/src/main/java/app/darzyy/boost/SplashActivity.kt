@@ -68,35 +68,38 @@ class SplashActivity : Activity() {
             alpha = 0f; translationY = dp(40).toFloat(); isEnabled = false
         }
         root.addView(enter, FrameLayout.LayoutParams((dm.widthPixels * 0.8f).toInt(), dp(66), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(60) })
+        val sd = tx("SPACE-D", 30f, YEL, true).apply { alpha = 0f; gravity = Gravity.CENTER }
+        root.addView(sd, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { topMargin = dp(190) })
         setContentView(root)
 
         val idle = mutableListOf<Animator>()
         fun landed() {
+            sd.animate().alpha(1f).setDuration(200).start()
             ring.alpha = .9f; ring.animate().scaleX(30f).scaleY(30f).alpha(0f).setDuration(700).start()
             idle.add(ObjectAnimator.ofFloat(box, "rotationY", -10f, 10f).apply { duration = 2200; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() })
             idle.add(ObjectAnimator.ofFloat(box, "translationY", -dp(8).toFloat(), dp(8).toFloat()).apply { duration = 1500; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() })
-            enter.isEnabled = true; enter.animate().alpha(1f).translationY(0f).setDuration(500).start()
+            enter.isEnabled = true; enter.animate().alpha(1f).translationY(0f).setDuration(200).start()
             idle.add(ObjectAnimator.ofPropertyValuesHolder(enter, PropertyValuesHolder.ofFloat("scaleX", 1f, 1.05f), PropertyValuesHolder.ofFloat("scaleY", 1f, 1.05f))
                 .apply { duration = 700; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() })
         }
         root.post {
             ObjectAnimator.ofPropertyValuesHolder(box,
-                PropertyValuesHolder.ofFloat("rotationY", -720f, 0f), PropertyValuesHolder.ofFloat("scaleX", .25f, 1f),
+                PropertyValuesHolder.ofFloat("rotationY", -360f, 0f), PropertyValuesHolder.ofFloat("scaleX", .25f, 1f),
                 PropertyValuesHolder.ofFloat("scaleY", .25f, 1f), PropertyValuesHolder.ofFloat("alpha", 0f, 1f)).apply {
-                duration = 1700; interpolator = OvershootInterpolator(1.1f)
+                duration = 800; interpolator = OvershootInterpolator(1.1f)
                 addListener(object : AnimatorListenerAdapter() { override fun onAnimationEnd(a: Animator) { landed() } })
                 start()
             }
         }
         enter.setOnClickListener {
             enter.isEnabled = false; idle.forEach { it.cancel() }
-            box.animate().rotationY(540f).scaleX(1.7f).scaleY(1.7f).alpha(0f).setDuration(900).setInterpolator(AccelerateInterpolator()).start()
+            box.animate().rotationY(540f).scaleX(1.7f).scaleY(1.7f).alpha(0f).setDuration(450).setInterpolator(AccelerateInterpolator()).start()
             enter.animate().alpha(0f).translationY(dp(40).toFloat()).setDuration(400).start()
             st.boost = 4f
             root.postDelayed({
                 startActivity(Intent(this, MainActivity::class.java))
                 overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out); finish()
-            }, 950)
+            }, 500)
         }
     }
 }

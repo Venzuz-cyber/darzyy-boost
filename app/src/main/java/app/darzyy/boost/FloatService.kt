@@ -3,54 +3,65 @@ package app.darzyy.boost
 import android.app.*
 import android.content.*
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.*
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Icon
 import android.hardware.*
 import android.os.*
+import android.util.DisplayMetrics
 import android.view.*
 import android.widget.*
 import kotlin.concurrent.thread
 
-/** Tombol melayang + dashboard di atas game. */
+/** Tombol ⚡ melayang + dashboard di atas game. */
 class FloatService : Service(), SensorEventListener {
     private lateinit var wm: WindowManager
     private val ui = Handler(Looper.getMainLooper())
     private var bubble: View? = null
-    private var panel: View? = null
-    private var stat: TextView? = null
-    private var gyr: TextView? = null
-    private var lastCpu: LongArray? = null
-    private var cpu = "-"
+    private var bp: WindowManager.LayoutParams? = null
+    private var panelWin: View? = null
+    private var panelLp: WindowManager.LayoutParams? = null
+    private var panel: LinearLayout? = null
+    private var page = "main"
+    private var cpuRing: Ring? = null; private var ramRing: Ring? = null
+    private var infoT: TextView? = null; private var gyrT: TextView? = null; private var cenT: TextView? = null
+    private var cpu = 0; private var ram = 0; private var freq = "-"; private var temp = 0.0; private var freeMb = 0L; private var pingS = "-"
+    private var gcur = FloatArray(3); private var goff = FloatArray(3)
+    private val t0 = System.currentTimeMillis()
+    private val sp by lazy { getSharedPreferences("st", 0) }
     private val xp by lazy { getSharedPreferences("xh", 0) }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    // ---------- util ----------
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
     private fun xput(k: String, v: Int) { xp.edit().putInt(k, v).apply() }
-    private fun xadd(k: String, d: Int, lo: Int, hi: Int) { xput(k, (xp.getInt(k, if (k == "sz") 60 else 0) + d).coerceIn(lo, hi)) }
-    private fun shz(f: () -> String) { if (!Sh.ready()) { toast("Shizuku belum aktif"); return }; thread { val r = f(); ui.post { toast(r) } } }
-    private fun freeMb(): Long { val mi = ActivityManager.MemoryInfo(); (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi); return mi.availMem / 1048576 }
+    private fun shz(f: () -> String) { if (!Sh.ready()) { toast("Aktifkan Shizuku dulu"); return }; thread { val r = f(); ui.post { toast(r) } } }
+    @Suppress("DEPRECATION")
+    private fun scr(): DisplayMetrics { val m = DisplayMetrics(); wm.defaultDisplay.getRealMetrics(m); return m }
     private fun lp(w: Int, h: Int) = WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT)
-        .apply { gravity = Gravity.TOP or Gravity.START }
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START }
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(i: Intent?, f: Int, s: Int): Int {
         if (i?.action == "stop") { stopSelf(); return START_NOT_STICKY }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("dz", "Darzyy Boost", NotificationManager.IMPORTANCE_LOW))
-        val n = Notification.Builder(this, "dz").setContentTitle("Darzyy Boost aktif").setSmallIcon(android.R.drawable.ic_menu_compass).build()
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("dz", "SPACE-D", NotificationManager.IMPORTANCE_LOW))
+        val pi = PendingIntent.getService(this, 0, Intent(this, FloatService::class.java).setAction("show"), PendingIntent.FLAG_IMMUTABLE)
+        val n = Notification.Builder(this, "dz").setContentTitle("SPACE-D aktif").setContentText("Tombol ⚡ hilang? Ketuk Tampilkan tombol")
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .addAction(Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_menu_view), "Tampilkan tombol", pi).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(2, n)
-        if (bubble == null) { wm = getSystemService(WINDOW_SERVICE) as WindowManager; addBubble() }
+        if (!::wm.isInitialized) wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        if (bubble == null) addBubble() else if (i?.action == "show") resetBubble()
         return START_STICKY
     }
 
+    // ---------- tombol melayang ----------
     private fun addBubble() {
-        val size = dp(48); val sw = resources.displayMetrics.widthPixels
-        val v = TextView(this).apply {
-            text = "⚡"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); alpha = .9f
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFE8262D.toInt()); setStroke(dp(2), Color.WHITE) }
-        }
-        val p = lp(size, size); p.x = sw - size; p.y = dp(200)
+        val size = dpi(54)
+        val v = tx("⚡", 24f, INK, true).apply { gravity = Gravity.CENTER; background = toonOval(YEL) }
+        val p = lp(size, size); bp = p
+        val m = scr(); p.x = m.widthPixels - size; p.y = dpi(120)
         var dx = 0f; var dy = 0f; var sx = 0; var sy = 0; var moved = false
         v.setOnTouchListener { _, e ->
             when (e.action) {
@@ -58,11 +69,11 @@ class FloatService : Service(), SensorEventListener {
                 MotionEvent.ACTION_MOVE -> {
                     val mx = (e.rawX - dx).toInt(); val my = (e.rawY - dy).toInt()
                     if (Math.abs(mx) + Math.abs(my) > 12) moved = true
-                    if (moved) { p.x = sx + mx; p.y = sy + my; wm.updateViewLayout(v, p) }
+                    if (moved) { p.x = sx + mx; p.y = sy + my; clamp() }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) togglePanel() else { p.x = if (p.x + size / 2 < sw / 2) 0 else sw - size; wm.updateViewLayout(v, p) }
+                    if (!moved) togglePanel() else { p.x = if (p.x + size / 2 < scr().widthPixels / 2) 0 else scr().widthPixels - size; clamp() }
                     true
                 }
                 else -> false
@@ -70,86 +81,189 @@ class FloatService : Service(), SensorEventListener {
         }
         wm.addView(v, p); bubble = v
     }
-
-    private fun b(t: String, f: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 12f; setTextColor(Color.WHITE); minWidth = 0; minimumWidth = 0; setPadding(dp(4), 0, dp(4), 0)
-        background = GradientDrawable().apply { setColor(0xFF1A5CFF.toInt()); cornerRadius = dp(12).toFloat() }
-        setOnClickListener { f() }
+    private fun clamp() {
+        val b = bubble ?: return; val p = bp ?: return; val m = scr(); val s = dpi(54)
+        p.x = p.x.coerceIn(0, Math.max(0, m.widthPixels - s)); p.y = p.y.coerceIn(0, Math.max(0, m.heightPixels - s))
+        try { wm.updateViewLayout(b, p) } catch (t: Throwable) {}
     }
-    private fun row(vararg v: View) = LinearLayout(this).apply {
+    private fun resetBubble() { val m = scr(); bp?.let { it.x = m.widthPixels - dpi(54); it.y = dpi(120) }; clamp() }
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c); closePanel(); ui.postDelayed({ clamp() }, 300)
+    }
+
+    // ---------- komponen panel ----------
+    private fun small(t: String, col: Int = BLU, f: () -> Unit) = tx(t, 12f, Color.WHITE, true).apply {
+        gravity = Gravity.CENTER; setPadding(dpi(10), dpi(8), dpi(10), dpi(8)); background = toon(col, 12, 2); setOnClickListener { f() }
+    }
+    private fun hrow(vararg v: View) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-        v.forEach { addView(it, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }) }
+        v.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dpi(3), dpi(4), dpi(3), dpi(4)) }) }
     }
-    private fun tv(t: String, sz: Float) = TextView(this).apply { text = t; textSize = sz; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(2)) }
-
-    private fun togglePanel() { if (panel != null) closePanel() else showPanel() }
-
-    private fun closePanel() {
-        panel?.let { wm.removeView(it) }; panel = null; stat = null; gyr = null
-        ui.removeCallbacks(tick); (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this)
+    private fun tile(icon: String, label: String, on: Boolean, f: () -> Unit): View {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; minimumHeight = dpi(64)
+            setPadding(dpi(4), dpi(6), dpi(8), dpi(10)); background = toon(if (on) YEL else 0xFF2A4BC0.toInt(), 14, 3); setOnClickListener { f() }
+        }
+        c.addView(tx(icon, 22f)); c.addView(tx(label, 10f, if (on) INK else Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        return c
     }
+    private fun tog(key: String, icon: String, label: String, f: (Boolean) -> String): View {
+        val on = sp.getBoolean(key, false)
+        return tile(icon, label, on) {
+            if (!Sh.ready()) toast("Aktifkan Shizuku dulu") else {
+                val v = !on; sp.edit().putBoolean(key, v).apply(); thread { val r = f(v); ui.post { toast(r) } }; render()
+            }
+        }
+    }
+    private fun grid(v: List<View>, cols: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        v.chunked(cols).forEach { r -> addView(hrow(*r.toTypedArray())) }
+    }
+    private fun sb(label: String, lo: Int, hi: Int, key: String, def: Int): View {
+        val t = tx("$label: ${xp.getInt(key, def)}", 12f)
+        val s = SeekBar(this)
+        s.max = hi - lo; s.progress = xp.getInt(key, def) - lo
+        s.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(b: SeekBar?, p: Int, u: Boolean) { t.text = "$label: ${p + lo}"; if (u) xput(key, p + lo) }
+            override fun onStartTrackingTouch(b: SeekBar?) {}
+            override fun onStopTrackingTouch(b: SeekBar?) {}
+        })
+        return LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(t); addView(s) }
+    }
+
+    // ---------- halaman ----------
+    private fun mainPage(): View {
+        val wide = scr().let { it.widthPixels > it.heightPixels }
+        val cr = Ring(this).apply { label = "CPU"; col = RED }; val rr = Ring(this).apply { label = "RAM"; col = MNT }
+        val ct = tx("", 12f).apply { gravity = Gravity.CENTER }
+        cpuRing = cr; ramRing = rr; cenT = ct
+        val center = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            addView(tx("SPACE-D", 22f, YEL, true)); addView(ct)
+        }
+        val left = grid(listOf(
+            tile("🔄", "Refresh Rate", false) { page = "rr"; render() },
+            tile("📊", "Info Monitor", false) { page = "info"; render(); thread { val p = if (Sh.ready()) Feat.pingMs() else "-"; ui.post { pingS = p } } },
+            tile("🌐", "Tuner DNS", false) { page = "dns"; render() },
+            tog("rot", "🔒", "Kunci Rotasi") { Feat.rot(it) }, tog("dnd", "🌙", "Jangan Ganggu") { Feat.dnd(it) }, tog("bri", "💡", "Kunci Kecerahan") { Feat.bri(it) }), 3)
+        val right = grid(listOf(
+            tile("🎯", "Crosshair", xp.getBoolean("on", false)) { page = "xh"; render() },
+            tile("🚀", "Boost Cepat", false) { shz { Feat.boost(this@FloatService) } },
+            tile("🧭", "Kalibrasi Gyro", false) { page = "gyro"; render() },
+            tog("tac", "👆", "Akselerasi Sentuhan") { Feat.tac(it) },
+            tile("📸", "Tangkapan Layar", false) { shz { Feat.shot() } },
+            tog("tch", "✋", "Tampilkan Ketukan") { Feat.touches(it) }), 3)
+        return if (wide) LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(cr, LinearLayout.LayoutParams(dpi(86), dpi(86))); addView(left, LinearLayout.LayoutParams(0, -2, 2.2f))
+            addView(center, LinearLayout.LayoutParams(0, -2, 1.2f)); addView(right, LinearLayout.LayoutParams(0, -2, 2.2f))
+            addView(rr, LinearLayout.LayoutParams(dpi(86), dpi(86)))
+        } else LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(LinearLayout(this@FloatService).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(cr, LinearLayout.LayoutParams(dpi(86), dpi(86))); addView(center, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(rr, LinearLayout.LayoutParams(dpi(86), dpi(86)))
+            })
+            addView(left); addView(right)
+        }
+    }
+
+    private fun xhPage(): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(hrow(
+            small("ON", MNT) { xp.edit().putBoolean("on", true).apply(); startForegroundService(Intent(this@FloatService, OverlayService::class.java)) },
+            small("OFF", RED) { xp.edit().putBoolean("on", false).apply(); startService(Intent(this@FloatService, OverlayService::class.java).setAction("stop")) },
+            small("Galeri") { startActivity(Intent(this@FloatService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("pick", true)) }))
+        col.addView(hrow(*listOf("Titik", "Plus", "Lingkaran", "Bidik").mapIndexed { i, n -> small(n) { xput("t", i) } }.toTypedArray()))
+        col.addView(sb("Ukuran", 20, 200, "sz", 60)); col.addView(sb("Putar (derajat)", 0, 360, "rot", 0))
+        col.addView(sb("Geser kiri/kanan", -1200, 1200, "ox", 0)); col.addView(sb("Geser atas/bawah", -1200, 1200, "oy", 0))
+        val cols = listOf(0xFF39FF6A.toInt(), 0xFFFF3B3B.toInt(), 0xFFFFD23F.toInt(), 0xFF63D8FF.toInt(), Color.WHITE)
+        col.addView(hrow(small("Ke tengah") { xput("ox", 0); xput("oy", 0); render() },
+            small("Ganti warna") { val i = (xp.getInt("ci", 0) + 1) % cols.size; xput("ci", i); xput("col", cols[i]) }))
+        return col
+    }
+
+    private fun render() {
+        val p = panel ?: return
+        p.removeAllViews(); cpuRing = null; ramRing = null; infoT = null; gyrT = null; cenT = null
+        val title = mapOf("main" to "SPACE-D", "rr" to "Refresh Rate", "info" to "Info Monitor", "dns" to "Tuner DNS", "xh" to "Crosshair", "gyro" to "Kalibrasi Gyro")[page] ?: ""
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        if (page != "main") head.addView(small("◀ Kembali") { page = "main"; render() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dpi(8) })
+        head.addView(tx(title, 15f, YEL, true), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(small("Hentikan", RED) { stopSelf() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dpi(8) })
+        head.addView(small("✕") { closePanel() })
+        p.addView(head)
+        p.addView(when (page) {
+            "rr" -> LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+                addView(hrow(small("Auto") { shz { Feat.hz(0) } }, small("60 Hz") { shz { Feat.hz(60) } }, small("90 Hz") { shz { Feat.hz(90) } }, small("120 Hz") { shz { Feat.hz(120) } })) }
+            "dns" -> LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+                addView(hrow(small("Otomatis") { shz { Feat.dns("auto") } }, small("Cloudflare") { shz { Feat.dns("cf") } }, small("Google") { shz { Feat.dns("g") } }))
+                addView(hrow(small("AdGuard") { shz { Feat.dns("ag") } }, small("Matikan") { shz { Feat.dns("off") } }, small("Tes ping", MNT) { shz { "Ping: " + Feat.pingMs() } })) }
+            "info" -> LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val it2 = tx("", 14f); infoT = it2; addView(it2) }
+            "gyro" -> LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+                val g2 = tx("-", 18f, YEL, true); gyrT = g2; addView(g2); addView(hrow(small("Kalibrasi titik nol", MNT) { goff = gcur.copyOf(); toast("Dikalibrasi") })) }
+            "xh" -> xhPage()
+            else -> mainPage()
+        })
+        paint(); fit()
+    }
+
+    private fun fit() {
+        val w = panelWin ?: return; val p = panelLp ?: return; val maxH = (scr().heightPixels * 0.92f).toInt()
+        p.height = -2; try { wm.updateViewLayout(w, p) } catch (t: Throwable) { return }
+        w.post { if (w.height > maxH) { p.height = maxH; try { wm.updateViewLayout(w, p) } catch (t: Throwable) {} } }
+    }
+
+    private fun togglePanel() { if (panelWin != null) closePanel() else showPanel() }
 
     private fun showPanel() {
-        val dm = resources.displayMetrics
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)) }
-        stat = tv("...", 18f).also { it.setTypeface(null, Typeface.BOLD); col.addView(it) }
-        gyr = tv("Gyro: -", 12f).also { col.addView(it) }
-        col.addView(row(b("Bersihkan RAM") { shz { val a = freeMb(); Sh.run("am kill-all"); Thread.sleep(1500); "RAM bebas: $a -> ${freeMb()} MB" } },
-            b("Mode performa") { shz { val p = getSharedPreferences("lib", 0).getString("cur", "") ?: ""; if (p.isEmpty()) "Pilih game lewat Game Space" else Sh.run("cmd game mode performance $p").ifBlank { "Mode performa diterapkan" } } }))
-        col.addView(tv("Crosshair", 13f))
-        col.addView(row(b("ON") { startForegroundService(Intent(this, OverlayService::class.java)) },
-            b("OFF") { startService(Intent(this, OverlayService::class.java).setAction("stop")) },
-            b("Bentuk") { var t = (xp.getInt("t", 1) + 1) % 5; if (t == 4 && !java.io.File(filesDir, "xh.png").exists()) t = 0; xput("t", t) }))
-        col.addView(row(b("Ukuran -") { xadd("sz", -8, 20, 200) }, b("Ukuran +") { xadd("sz", 8, 20, 200) }, b("Putar 15") { xput("rot", (xp.getInt("rot", 0) + 15) % 360) }))
-        col.addView(row(b("◀") { xadd("ox", -20, -1200, 1200) }, b("▲") { xadd("oy", -20, -1200, 1200) }, b("▶") { xadd("ox", 20, -1200, 1200) },
-            b("▼") { xadd("oy", 20, -1200, 1200) }, b("●") { xput("ox", 0); xput("oy", 0) }))
-        col.addView(tv("Refresh rate", 13f))
-        col.addView(row(b("Auto") { shz { Sh.run("settings delete system min_refresh_rate;settings delete system peak_refresh_rate"); "Auto" } },
-            b("60") { shz { Sh.run("settings put system min_refresh_rate 60;settings put system peak_refresh_rate 60"); "60 Hz" } },
-            b("90") { shz { Sh.run("settings put system min_refresh_rate 90;settings put system peak_refresh_rate 90"); "90 Hz" } },
-            b("120") { shz { Sh.run("settings put system min_refresh_rate 120;settings put system peak_refresh_rate 120"); "120 Hz" } }))
-        col.addView(row(b("Tutup") { closePanel() }, b("Hentikan") { stopSelf() }))
-        val sv = ScrollView(this).apply {
-            background = GradientDrawable().apply { setColor(0xF2061236.toInt()); cornerRadius = dp(20).toFloat(); setStroke(dp(2), 0xFFE8262D.toInt()) }
-            addView(col)
-        }
-        val p = lp(Math.min((dm.widthPixels * 0.92f).toInt(), dp(420)), -2); p.gravity = Gravity.CENTER
-        wm.addView(sv, p); panel = sv
-        val maxH = (dm.heightPixels * 0.85f).toInt()
-        sv.post { if (sv.height > maxH) { p.height = maxH; wm.updateViewLayout(sv, p) } }
+        val m = scr(); page = "main"
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(6), dpi(4), dpi(6), dpi(4)) }
+        val sv = ScrollView(this).apply { setPadding(dpi(10), dpi(8), dpi(14), dpi(14)); background = toon(0xF20A1440.toInt(), 20, 4); addView(box) }
+        val p = lp(Math.min((m.widthPixels * 0.96f).toInt(), dpi(860)), -2); p.gravity = Gravity.CENTER
+        wm.addView(sv, p); panelWin = sv; panelLp = p; panel = box
+        render()
         val sm = getSystemService(SENSOR_SERVICE) as SensorManager
         sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
         ui.post(tick)
     }
 
+    private fun closePanel() {
+        ui.removeCallbacks(tick); (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this)
+        panelWin?.let { try { wm.removeView(it) } catch (t: Throwable) {} }
+        panelWin = null; panelLp = null; panel = null; cpuRing = null; ramRing = null; infoT = null; gyrT = null; cenT = null
+    }
+
+    private fun paint() {
+        cpuRing?.set(cpu); ramRing?.set(ram)
+        val clock = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+        cenT?.text = "$clock\n${"%.1f".format(temp)} C  •  $freq"
+        val min = (System.currentTimeMillis() - t0) / 60000
+        infoT?.text = "Suhu baterai: ${"%.1f".format(temp)} C\nRAM terpakai: $ram% (bebas $freeMb MB)\nCPU: $cpu%  $freq\nPing: $pingS\nWaktu sesi: $min menit"
+    }
+
     private val tick = object : Runnable {
-        @Suppress("DEPRECATION")
         override fun run() {
+            if (panelWin == null) return
             val mi = ActivityManager.MemoryInfo(); (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
-            val ram = 100 - (mi.availMem * 100 / mi.totalMem)
-            val hz = wm.defaultDisplay.refreshRate.toInt()
+            ram = (100 - mi.availMem * 100 / mi.totalMem).toInt(); freeMb = mi.availMem / 1048576
+            temp = (registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
             thread {
-                if (Sh.ready()) {
-                    val l = Sh.run("head -1 /proc/stat").split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
-                    if (l.size >= 5) {
-                        val idle = l[3] + l[4]; val tot = l.sum()
-                        lastCpu?.let { p -> val dt = tot - p[0]; val di = idle - p[1]; if (dt > 0) cpu = "${(dt - di) * 100 / dt}%" }
-                        lastCpu = longArrayOf(tot, idle)
-                    }
-                }
-                ui.post { stat?.text = "RAM $ram%   CPU $cpu   $hz Hz" }
+                if (Sh.ready()) { val c = Feat.cpuPct(); val fq = Feat.freq(); ui.post { cpu = c; freq = fq; paint() } } else ui.post { paint() }
             }
-            ui.postDelayed(this, 1500)
+            ui.postDelayed(this, 1200)
         }
     }
 
     override fun onSensorChanged(e: SensorEvent) {
-        gyr?.text = "Gyro  X %.1f  Y %.1f  Z %.1f".format(Math.toDegrees(e.values[0].toDouble()), Math.toDegrees(e.values[1].toDouble()), Math.toDegrees(e.values[2].toDouble()))
+        for (i in 0..2) gcur[i] = Math.toDegrees(e.values[i].toDouble()).toFloat()
+        gyrT?.text = "X %.1f   Y %.1f   Z %.1f".format(gcur[0] - goff[0], gcur[1] - goff[1], gcur[2] - goff[2])
     }
     override fun onAccuracyChanged(s: Sensor?, a: Int) {}
 
     override fun onDestroy() {
-        if (::wm.isInitialized) { closePanel(); bubble?.let { wm.removeView(it) } }
+        if (::wm.isInitialized) { closePanel(); bubble?.let { try { wm.removeView(it) } catch (t: Throwable) {} } }
         bubble = null; super.onDestroy()
     }
 }
