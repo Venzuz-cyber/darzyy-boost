@@ -1,6 +1,6 @@
 # Darzyy Boost (Android, Shizuku)
 
-## Cara membuat APK tanpa Android Studio (GitHub Actions)
+## Cara membuat APK (GitHub Actions)
 1. Buat repositori baru di GitHub, unggah SEMUA isi folder ini (termasuk folder .github).
 2. Buka tab Actions -> "Build APK" -> Run workflow (atau otomatis saat push).
 3. Setelah hijau, unduh artefak "DarzyyBoost-APK" -> app-debug.apk, lalu pasang di HP.
