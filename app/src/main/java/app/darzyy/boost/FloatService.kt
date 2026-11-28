@@ -45,9 +45,9 @@ class FloatService : Service(), SensorEventListener {
 
     override fun onStartCommand(i: Intent?, f: Int, s: Int): Int {
         if (i?.action == "stop") { stopSelf(); return START_NOT_STICKY }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("dz", "SPACE-D", NotificationManager.IMPORTANCE_LOW))
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("dz", "JESTER KIT", NotificationManager.IMPORTANCE_LOW))
         val pi = PendingIntent.getService(this, 0, Intent(this, FloatService::class.java).setAction("show"), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, "dz").setContentTitle("SPACE-D aktif").setContentText("Tombol hilang? Ketuk Tampilkan tombol")
+        val n = Notification.Builder(this, "dz").setContentTitle("JESTER KIT aktif").setContentText("Tombol hilang? Ketuk Tampilkan tombol")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .addAction(Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_menu_view), "Tampilkan tombol", pi).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(2, n)
@@ -127,7 +127,7 @@ class FloatService : Service(), SensorEventListener {
         val cs = Side(this, "CPU", true); val rs = Side(this, "RAM", false); cpuSide = cs; ramSide = rs
         val ct = tx("", 12f, MUT).apply { gravity = Gravity.CENTER }; cenT = ct
         val center = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            addView(tx("SPACE-D", 24f, Color.WHITE, true)); addView(tx("MODE GAME", 12f, ACC, true)); addView(ct) }
+            addView(tx("JESTER KIT", 20f, Color.WHITE, true)); addView(tx("MODE GAME", 12f, ACC, true)); addView(ct) }
         val left = grid(listOf(
             tile("refresh", "Refresh Rate", false) { page = "rr"; render() },
             tile("info", "Info Monitor", false) { page = "info"; render(); thread { val p = if (Sh.ready()) Feat.pingMs() else "-"; ui.post { pingS = p } } },

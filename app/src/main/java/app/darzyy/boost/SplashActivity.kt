@@ -40,7 +40,7 @@ class SplashActivity : Activity() {
         root.addView(floor, FrameLayout.LayoutParams(dpi(220), dpi(34), Gravity.CENTER).apply { topMargin = dpi(190) })
         val jes = ImageView(this).apply { setImageResource(R.drawable.jester); adjustViewBounds = true; translationY = -H }
         root.addView(jes, FrameLayout.LayoutParams((W * .6f).toInt(), -2, Gravity.CENTER).apply { bottomMargin = dpi(60) })
-        val letters = "SPACE-D".map { ch -> tx(ch.toString(), 38f, TXT, true).apply { alpha = 0f; letterSpacing = .08f } }
+        val letters = "JESTER KIT".map { ch -> tx(if (ch == ' ') "\u00A0" else ch.toString(), 34f, TXT, true).apply { alpha = 0f; letterSpacing = .06f } }
         val word = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; letters.forEach { addView(it) } }
         root.addView(word, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { topMargin = dpi(230) })
         val sub = tx("G A M E   S P A C E", 12f, MUT, true).apply { alpha = 0f }

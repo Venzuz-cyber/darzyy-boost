@@ -9,7 +9,7 @@
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
         <package android:name="moe.shizuku.privileged.api"/>
     </queries>
-    <application android:label="SPACE-D" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:theme="@style/AppTheme">
+    <application android:label="JESTER KIT" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:theme="@style/AppTheme">
         <activity android:name=".SplashActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>

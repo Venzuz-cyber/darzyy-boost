@@ -59,7 +59,7 @@ class MainActivity : Activity(), SensorEventListener {
         if (click != null) r.setOnClickListener { click() }
         return r
     }
-    private fun div() = View(this).apply { setBackgroundColor(0xFF2A2D34.toInt()) }
+    private fun div() = View(this).apply { setBackgroundColor(0xFF2A2D34.toInt()); layoutParams = LinearLayout.LayoutParams(-1, dpi(1)) }
     private fun pillBtn(t: String, f: () -> Unit) = tx(t, 17f, Color.WHITE, true).apply {
         gravity = Gravity.CENTER; letterSpacing = .06f; background = rr(ACC, 30); setPadding(dpi(16), dpi(14), dpi(16), dpi(14)); setOnClickListener { f() }
     }
@@ -252,7 +252,7 @@ class MainActivity : Activity(), SensorEventListener {
         val ban = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF2B1B52.toInt(), 0xFF5B21B6.toInt())).apply { cornerRadius = dpi(24).toFloat() } }
         ban.addView(ImageView(this).apply { setImageResource(R.drawable.jester); alpha = .35f }, fl(dpi(190), dpi(210), Gravity.END or Gravity.TOP).apply { setMargins(0, dpi(-20), dpi(-10), 0) })
         val bc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(20), dpi(18), dpi(20), dpi(18))
-            addView(tx("GAME", 16f, 0xFFD9CCF2.toInt())); addView(tx("SPACE-D", 42f, Color.WHITE, true)); addView(tx("V4.0", 14f, 0xFFD9CCF2.toInt())) }
+            addView(tx("GAME", 16f, 0xFFD9CCF2.toInt())); addView(tx("JESTER KIT", 38f, Color.WHITE, true)); addView(tx("V4.0", 14f, 0xFFD9CCF2.toInt())) }
         val eg = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dpi(16), 0, 0)
             addView(FrameLayout(this@MainActivity).apply { background = rr(0x33FFFFFF, 26); addView(Ico(this@MainActivity, "bolt", Color.WHITE), fl(dpi(24), dpi(24), Gravity.CENTER)) }, lp(dpi(52), dpi(52)))
             addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(12), 0, 0, 0); addView(tx("Energi", 13f, 0xFFD9CCF2.toInt())); addView(tx("∞ / ∞", 24f, Color.WHITE, true)) }, lp(0, -2, 1f))
@@ -320,7 +320,7 @@ class MainActivity : Activity(), SensorEventListener {
         c4.addView(row("sun", "Kunci Kecerahan", null, swt("bri") { Feat.bri(it) })); c4.addView(div())
         c4.addView(row("bolt", "Mode Game", "Animasi cepat, refresh tertinggi, DND, tutup aplikasi latar", swt("mg") { if (it) Feat.gameOn(this, maxHz()) else Feat.gameOff(this) })); c4.addView(div())
         c4.addView(row("ram", "Bersihkan RAM", "Tutup aplikasi latar belakang", null) { need { bg { val x = freeMb(); Feat.clean(); Thread.sleep(1500); "RAM bebas: $x -> ${freeMb()} MB" } } }); c4.addView(div())
-        c4.addView(row("shot", "Tangkapan Layar", "Tersimpan di Pictures/SPACE-D", null) { need { bg { Feat.shot() } } })
+        c4.addView(row("shot", "Tangkapan Layar", "Tersimpan di Pictures/JESTER-KIT", null) { need { bg { Feat.shot() } } })
 
         sel(1); refresh()
         if (intent.getBooleanExtra("pick", false)) pickImage()
@@ -376,7 +376,7 @@ class MainActivity : Activity(), SensorEventListener {
         ov.addView(NeonBg(this), fl(-1, -1, Gravity.NO_GRAVITY))
         val l = lib(); var si = 0
         ov.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL
-            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.jester) }, lp(dpi(46), dpi(46))); addView(tx("SPACE-D", 24f, TXT, true).apply { setPadding(dpi(8), 0, 0, 0) }) },
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.jester) }, lp(dpi(46), dpi(46))); addView(tx("JESTER KIT", 22f, TXT, true).apply { setPadding(dpi(8), 0, 0, 0) }) },
             fl(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dpi(22), dpi(12), 0, 0) })
         ov.addView(ImageView(this).apply { setImageResource(R.drawable.jester) }, fl(dpi(34), dpi(34), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dpi(4) })
         val bi = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)); val lv = bi?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0

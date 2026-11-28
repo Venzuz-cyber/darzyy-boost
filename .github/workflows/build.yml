@@ -23,6 +23,7 @@ jobs:
           echo '```' >> $GITHUB_STEP_SUMMARY
           grep -E '^e: |What went wrong|error:' -A2 build.log | head -60 >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
+      - name: Beri nama APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk JESTER-KIT.apk
       - uses: actions/upload-artifact@v4
-        if: success()
-        with: { name: DarzyyBoost-APK, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: JESTER-KIT, path: JESTER-KIT.apk }

@@ -19,9 +19,9 @@ object Feat {
     fun touches(on: Boolean): String { Sh.run("settings put system show_touches " + if (on) 1 else 0); return "Tampilkan ketukan " + if (on) "aktif" else "mati" }
     fun tac(on: Boolean): String { Sh.run("settings put secure long_press_timeout " + if (on) 250 else 400); return "Akselerasi sentuhan " + if (on) "aktif" else "normal" }
     fun shot(): String {
-        val f = "/sdcard/Pictures/SPACE-D/ss_" + System.currentTimeMillis() / 1000 + ".png"
-        val o = Sh.run("mkdir -p /sdcard/Pictures/SPACE-D; screencap -p $f && echo OK")
-        return if (o.contains("OK")) "Tersimpan di Pictures/SPACE-D" else "Gagal: $o"
+        val f = "/sdcard/Pictures/JESTER-KIT/ss_" + System.currentTimeMillis() / 1000 + ".png"
+        val o = Sh.run("mkdir -p /sdcard/Pictures/JESTER-KIT; screencap -p $f && echo OK")
+        return if (o.contains("OK")) "Tersimpan di Pictures/JESTER-KIT" else "Gagal: $o"
     }
     fun clean(): String { Sh.run("am kill-all"); return "RAM dibersihkan" }
     fun boost(c: Context): String {
