@@ -182,7 +182,7 @@ class MainActivity : Activity(), SensorEventListener {
     }
     private fun exportPresets() {
         val s = presets().joinToString("\n") { it.joinToString("|") }
-        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("preset", s)); toast(if (s.isEmpty()) "Belum ada preset" else "Preset disalin ke papan klip")
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(ClipData.newPlainText("preset", s)); toast(if (s.isEmpty()) "Belum ada preset" else "Preset disalin ke papan klip")
     }
     private fun xhDialog() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(20), dpi(8), dpi(20), dpi(8)) }
