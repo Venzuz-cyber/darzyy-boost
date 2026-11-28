@@ -1,9 +1,9 @@
 package app.darzyy.boost
 
-import android.animation.*
 import android.app.*
 import android.content.*
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.hardware.*
@@ -12,7 +12,6 @@ import android.os.*
 import android.provider.Settings
 import android.text.*
 import android.view.*
-import android.view.animation.*
 import android.widget.*
 import rikka.shizuku.Shizuku
 import kotlin.concurrent.thread
@@ -22,18 +21,16 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var frame: FrameLayout
     private lateinit var cur: LinearLayout
     private lateinit var libList: LinearLayout
-    private lateinit var preBox: LinearLayout
-    private lateinit var stT: TextView
-    private lateinit var scT: TextView
-    private lateinit var gyT: TextView
+    private lateinit var titleT: TextView
+    private lateinit var stChip: TextView; private lateinit var stSub: TextView; private lateinit var lvT: TextView; private lateinit var scT: TextView; private lateinit var tuneSub: TextView
     private lateinit var ramT: TextView; private lateinit var stoT: TextView; private lateinit var cpuT: TextView; private lateinit var netT: TextView
     private lateinit var ramB: LinearLayout; private lateinit var stoB: LinearLayout
-    private lateinit var iw: EditText; private lateinit var ih: EditText; private lateinit var idpi: EditText; private lateinit var pc: TextView
+    private var gyT: TextView? = null
     private lateinit var xp: SharedPreferences
-    private var nW = 1080; private var nH = 2400; private var nD = 420
+    private var nW = 1080; private var nH = 2400; private var nD = 420; private var cW = 1080; private var cH = 2400; private var cD = 420
     @Volatile private var apps = listOf<Pair<String, String>>()
-    private var gc = FloatArray(3); private var go = FloatArray(3)
-    private var animPct = 50; private var tk = 0
+    @Volatile private var usage = mapOf<String, Long>()
+    private var gc = FloatArray(3); private var go = FloatArray(3); private var tk = 0
     private val perm = Shizuku.OnRequestPermissionResultListener { _, _ -> ui.post { refresh() } }
     private val bind = Shizuku.OnBinderReceivedListener { ui.post { refresh() } }
 
@@ -42,53 +39,56 @@ class MainActivity : Activity(), SensorEventListener {
     private fun need(f: () -> Unit) { if (Sh.ready()) f() else toast("Aktifkan dan izinkan Shizuku dulu (tab Profile)") }
     private fun bg(f: () -> String) { thread { val r = f(); ui.post { toast(r) } } }
     private fun xput(k: String, v: Int) { xp.edit().putInt(k, v).apply() }
-    private fun card(t: String): LinearLayout {
-        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(16), dpi(14), dpi(20), dpi(20)); background = toon(CARD, 20, 4) }
-        cur.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(14); rightMargin = dpi(4); bottomMargin = dpi(4) })
-        c.addView(tx(t, 18f, YEL, true)); return c
+    private fun lp(w: Int, h: Int, wt: Float = 0f) = LinearLayout.LayoutParams(w, h, wt)
+    private fun fl(w: Int, h: Int, g: Int) = FrameLayout.LayoutParams(w, h, g)
+    private fun card(): LinearLayout {
+        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(18), dpi(16), dpi(18), dpi(16)); background = rr(CARD, 24) }
+        cur.addView(c, lp(-1, -2).apply { topMargin = dpi(14) }); return c
     }
-    private fun btn(c: LinearLayout, t: String, col: Int = BLU, f: () -> Unit): Button {
-        val b = Button(this).apply {
-            text = t; isAllCaps = false; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-            stateListAnimator = null; background = toon(col, 14, 3); setOnClickListener { f() }
-        }
-        c.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(10); rightMargin = dpi(3); bottomMargin = dpi(3) }); return b
+    private fun chip(t: String, col: Int = ACC, bgc: Int = ACD) = tx(t, 13f, col, true).apply { background = rr(bgc, 12); setPadding(dpi(12), dpi(6), dpi(12), dpi(6)) }
+    private fun sec(t: String, right: View? = null) {
+        val r = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(tx(t, 21f, 0xFFD9CCF2.toInt(), true), lp(0, -2, 1f)); if (right != null) addView(right) }
+        cur.addView(r, lp(-1, -2).apply { topMargin = dpi(24) })
     }
-    private fun btnRow(c: LinearLayout, items: List<Pair<String, () -> Unit>>) {
-        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        items.forEach { (n, f) ->
-            r.addView(tx(n, 13f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dpi(4), dpi(10), dpi(8), dpi(12)); background = toon(BLU, 12, 3); setOnClickListener { f() } },
-                LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dpi(2), dpi(8), dpi(3), dpi(3)) })
-        }
-        c.addView(r)
+    private fun iconBox(kind: String) = FrameLayout(this).apply { background = rr(ACD, 16); addView(Ico(this@MainActivity, kind), fl(dpi(26), dpi(26), Gravity.CENTER)) }
+    private fun row(kind: String, title: String, sub: String?, right: View?, click: (() -> Unit)? = null): LinearLayout {
+        val r = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dpi(8), 0, dpi(8)) }
+        r.addView(iconBox(kind), lp(dpi(52), dpi(52)))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(14), 0, dpi(8), 0); addView(tx(title, 18f, TXT, true)); if (sub != null) addView(tx(sub, 13f, MUT)) }
+        r.addView(col, lp(0, -2, 1f)); if (right != null) r.addView(right)
+        if (click != null) r.setOnClickListener { click() }
+        return r
     }
-    private fun pill(t: String, col: Int, f: () -> Unit) = Button(this).apply {
-        text = t; textSize = 20f; setTextColor(Color.WHITE); isAllCaps = false; typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-        stateListAnimator = null; background = toon(col, 30, 4); setOnClickListener { f() }
+    private fun div() = View(this).apply { setBackgroundColor(0xFF2A2D34.toInt()) }
+    private fun pillBtn(t: String, f: () -> Unit) = tx(t, 17f, Color.WHITE, true).apply {
+        gravity = Gravity.CENTER; letterSpacing = .06f; background = rr(ACC, 30); setPadding(dpi(16), dpi(14), dpi(16), dpi(14)); setOnClickListener { f() }
     }
-    private fun et(h: String) = EditText(this).apply {
-        hint = h; inputType = InputType.TYPE_CLASS_NUMBER; setTextColor(Color.WHITE); setHintTextColor(0xFF9DB0E6.toInt())
-        background = toon(0xFF0A1440.toInt(), 12, 2); setPadding(dpi(12), dpi(10), dpi(16), dpi(14))
+    private fun outBtn(t: String, f: () -> Unit) = tx(t, 15f, TXT, true).apply {
+        gravity = Gravity.CENTER; background = rr(Color.TRANSPARENT, 26, 0xFF4A4A55.toInt(), 1); setPadding(dpi(12), dpi(12), dpi(12), dpi(12)); setOnClickListener { f() }
     }
-    private fun swRow(c: LinearLayout, label: String, key: String, f: (Boolean) -> String) {
+    private fun swt(key: String, f: (Boolean) -> String): Switch {
         val sp = getSharedPreferences("st", 0)
-        c.addView(Switch(this).apply {
-            text = label; textSize = 15f; setTextColor(Color.WHITE); isChecked = sp.getBoolean(key, false)
+        return Switch(this).apply {
+            isChecked = sp.getBoolean(key, false); thumbTintList = ColorStateList.valueOf(ACC); trackTintList = ColorStateList.valueOf(ACD)
             setOnClickListener {
                 val v = isChecked
                 if (!Sh.ready()) { toast("Aktifkan Shizuku dulu"); isChecked = !v; return@setOnClickListener }
                 sp.edit().putBoolean(key, v).apply(); bg { f(v) }
             }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(8) })
+        }
     }
     private fun slider(c: LinearLayout, label: String, lo: Int, hi: Int, v: Int, fmt: (Int) -> String, on: (Int) -> Unit) {
-        val t = tx(label + ": " + fmt(v), 13f); val s = SeekBar(this); s.max = hi - lo; s.progress = v - lo
+        val t = tx(label + ": " + fmt(v), 13f, MUT); val s = SeekBar(this); s.max = hi - lo; s.progress = v - lo
         s.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, u: Boolean) { t.text = label + ": " + fmt(p + lo); if (u) on(p + lo) }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
-        c.addView(t); c.addView(s)
+        c.addView(t, lp(-1, -2).apply { topMargin = dpi(8) }); c.addView(s)
+    }
+    private fun et(h: String, v: String) = EditText(this).apply {
+        hint = h; setText(v); inputType = InputType.TYPE_CLASS_NUMBER; setTextColor(TXT); setHintTextColor(MUT)
+        background = rr(0xFF14161B.toInt(), 12, 0xFF3A3D46.toInt(), 1); setPadding(dpi(14), dpi(12), dpi(14), dpi(12))
     }
     private fun watch(e: EditText, f: () -> Unit) {
         e.addTextChangedListener(object : TextWatcher {
@@ -98,54 +98,54 @@ class MainActivity : Activity(), SensorEventListener {
         })
     }
     private fun bar(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; background = toon(0xFF0A1440.toInt(), 6, 2)
-        addView(View(this@MainActivity).apply { setBackgroundColor(MNT) }, LinearLayout.LayoutParams(0, dpi(8), 0f))
-        addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dpi(8), 100f))
+        orientation = LinearLayout.HORIZONTAL; background = rr(0xFF14161B.toInt(), 6)
+        addView(View(this@MainActivity).apply { background = rr(ACC, 6) }, lp(0, dpi(7), 0f)); addView(View(this@MainActivity), lp(0, dpi(7), 100f))
     }
     private fun setBar(b: LinearLayout, p: Int) {
         (b.getChildAt(0).layoutParams as LinearLayout.LayoutParams).weight = p.toFloat()
         (b.getChildAt(1).layoutParams as LinearLayout.LayoutParams).weight = (100 - p).toFloat(); b.requestLayout()
     }
-    private fun statTile(title: String): Triple<View, TextView, LinearLayout> {
-        val v = tx("-", 22f, MNT, true); val b = bar()
-        val t = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dpi(12), dpi(10), dpi(16), dpi(16)); background = toon(0xFF2A4BC0.toInt(), 16, 3)
-            addView(tx(title, 12f, Color.WHITE, true)); addView(v); addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(6) })
-        }
+    private fun statTile(kind: String, title: String): Triple<View, TextView, LinearLayout> {
+        val v = tx("-", 30f, ACC, true); val b = bar()
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(tx(title, 14f, TXT, true), lp(0, -2, 1f)); addView(iconBox(kind), lp(dpi(40), dpi(40))) }
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(14), dpi(12), dpi(14), dpi(14)); background = rr(CARD2, 20); addView(top); addView(v, lp(-2, -2).apply { topMargin = dpi(8) }); addView(b, lp(-1, -2).apply { topMargin = dpi(8) }) }
         return Triple(t, v, b)
     }
     private fun lib(): List<String> = getSharedPreferences("lib", 0).getString("p", "")!!.split(",").filter { it.isNotBlank() }
     private fun saveLib(l: List<String>) { getSharedPreferences("lib", 0).edit().putString("p", l.joinToString(",")).apply() }
     private fun label(p: String) = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() } catch (t: Throwable) { p }
-    private fun freeScore(): Int = (if (Sh.ready()) 50 else 0) + (if (Settings.canDrawOverlays(this)) 30 else 0) + (if (lib().isNotEmpty()) 20 else 0)
+    private fun fmtT(ms: Long) = "${ms / 3600000}j ${ms / 60000 % 60}m"
+    private fun freeMb(): Long { val mi = ActivityManager.MemoryInfo(); (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi); return mi.availMem / 1048576 }
+    @Suppress("DEPRECATION")
+    private fun maxHz(): Int = windowManager.defaultDisplay.supportedModes.maxOf { it.refreshRate }.toInt()
+    private fun score() = (if (Sh.ready()) 50 else 0) + (if (Settings.canDrawOverlays(this)) 30 else 0) + (if (lib().isNotEmpty()) 20 else 0)
+    private fun level() = (if (Sh.ready()) 1 else 0) + (if (Settings.canDrawOverlays(this)) 1 else 0) + (if (lib().isNotEmpty()) 1 else 0)
 
-    // ---------- Shizuku ----------
+    // ---------- Shizuku + data ----------
     private fun refresh() {
         val alive = try { Shizuku.pingBinder() } catch (t: Throwable) { false }
         val ok = Sh.ready()
-        stT.text = if (ok) "Shizuku: AKTIF dan diizinkan" else if (alive) "Shizuku berjalan, belum diberi izin" else "Shizuku belum berjalan"
+        stChip.text = if (ok) "ACTIVE" else "INACTIVE"; stChip.setTextColor(if (ok) ACC else MUT)
+        stSub.text = if (ok) "Shizuku aktif dan diizinkan" else if (alive) "Shizuku berjalan, belum diberi izin" else "Shizuku belum berjalan"
         if (ok) thread {
-            Regex("Physical size: (\\d+)x(\\d+)").find(Sh.run("wm size"))?.let { nW = it.groupValues[1].toInt(); nH = it.groupValues[2].toInt() }
-            Regex("Physical density: (\\d+)").find(Sh.run("wm density"))?.let { nD = it.groupValues[1].toInt() }
-            ui.post { calc() }
+            val sz = Sh.run("wm size"); val dn = Sh.run("wm density")
+            Regex("Physical size: (\\d+)x(\\d+)").find(sz)?.let { nW = it.groupValues[1].toInt(); nH = it.groupValues[2].toInt() }
+            Regex("Physical density: (\\d+)").find(dn)?.let { nD = it.groupValues[1].toInt() }
+            val os = Regex("Override size: (\\d+)x(\\d+)").find(sz); cW = os?.groupValues?.get(1)?.toInt() ?: nW; cH = os?.groupValues?.get(2)?.toInt() ?: nH
+            cD = Regex("Override density: (\\d+)").find(dn)?.groupValues?.get(1)?.toInt() ?: nD
+            Sh.run("appops set $packageName GET_USAGE_STATS allow")
+            try {
+                val um = getSystemService(USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager; val now = System.currentTimeMillis()
+                usage = um.queryAndAggregateUsageStats(now - 90L * 86400000, now).mapValues { it.value.totalTimeInForeground }
+            } catch (t: Throwable) {}
+            ui.post { tuneSub.text = "${cW}x$cH  •  ${cD}dp"; renderLib() }
         }
     }
-    private fun calc() {
-        val w = iw.text.toString().toIntOrNull() ?: 0; val d = idpi.text.toString().toIntOrNull() ?: 0
-        pc.text = "Resolusi ${w * 100 / nW}%   DPI ${d * 100 / nD}%\nAsli: ${nW}x$nH, $nD dpi (aman 40-100%)"
-    }
-    private fun presets(): MutableList<List<String>> = getSharedPreferences("pre", 0).getString("p", "")!!.split("\n").filter { it.isNotBlank() }.map { it.split("|") }.toMutableList()
-    private fun savePresets(l: List<List<String>>) { getSharedPreferences("pre", 0).edit().putString("p", l.joinToString("\n") { it.joinToString("|") }).apply() }
-    private fun renderPre() {
-        preBox.removeAllViews(); val l = presets()
-        if (l.isEmpty()) preBox.addView(tx("Belum ada preset.", 12f))
-        l.forEachIndexed { i, p ->
-            if (p.size < 4) return@forEachIndexed
-            preBox.addView(tx("▶ ${p[0]}   ${p[1]}x${p[2]} • ${p[3]} dpi", 14f, Color.WHITE, true).apply {
-                setPadding(0, dpi(8), 0, dpi(8))
-                setOnClickListener { iw.setText(p[1]); ih.setText(p[2]); idpi.setText(p[3]); toast("Preset dimuat, ketuk Tune") }
-                setOnLongClickListener { val m = presets(); m.removeAt(i); savePresets(m); renderPre(); true }
-            })
+    private fun applyDisplay(w: Int, h: Int, d: Int) {
+        val bad = w < nW * 40 / 100 || w > nW || h < nH * 40 / 100 || h > nH || d < nD * 40 / 100 || d > nD || Math.abs(h.toDouble() / w - nH.toDouble() / nW) > 0.02
+        if (bad) { toast("Nilai tidak aman: pakai 40-100% dan rasio layar sama."); return }
+        need {
+            thread { Feat.applyDisplay(w, h, d); cW = w; cH = h; cD = d; ui.post { tuneSub.text = "${w}x$h  •  ${d}dp"; confirmDisplay() } }
         }
     }
     private fun confirmDisplay() {
@@ -155,154 +155,174 @@ class MainActivity : Activity(), SensorEventListener {
             .setNegativeButton("Kembalikan") { _, _ -> thread { Feat.resetDisplay() } }.show()
         ui.postDelayed({ if (dlg.isShowing) dlg.dismiss() }, 21000)
     }
-    @Suppress("DEPRECATION")
-    private fun maxHz(): Int = windowManager.defaultDisplay.supportedModes.maxOf { it.refreshRate }.toInt()
+    private fun presets(): MutableList<List<String>> = getSharedPreferences("pre", 0).getString("p", "")!!.split("\n").filter { it.isNotBlank() }.map { it.split("|") }.toMutableList()
+    private fun savePresets(l: List<List<String>>) { getSharedPreferences("pre", 0).edit().putString("p", l.joinToString("\n") { it.joinToString("|") }).apply() }
 
-    // ---------- onCreate ----------
-    override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
-        xp = getSharedPreferences("xh", 0)
-        frame = FrameLayout(this)
-        val main = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val sv = ScrollView(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(14), dpi(34), dpi(14), dpi(24)) }
-        sv.addView(root); main.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
-        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        head.addView(ImageView(this).apply { setImageResource(R.drawable.logo); adjustViewBounds = true }, LinearLayout.LayoutParams(dpi(150), -2))
-        val title = tx("Home", 28f, Color.WHITE, true).apply { gravity = Gravity.END }
-        head.addView(title, LinearLayout.LayoutParams(0, -2, 1f)); root.addView(head)
-        val homeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val labsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val profBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(homeBox); root.addView(labsBox); root.addView(profBox)
-        val boxes = listOf(profBox, homeBox, labsBox); val names = listOf("Profile", "Home", "Game-Labs"); val icons = listOf("📊 ", "⚡ ", "🧪 ")
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dpi(8), dpi(8), dpi(12), dpi(12)); background = toon(CARD, 22, 4)
-        }
-        val tb = names.indices.map { i -> tx(icons[i] + names[i], 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dpi(6), dpi(12), dpi(6), dpi(12)) } }
-        fun sel(i: Int) {
-            boxes.forEachIndexed { j, bx -> bx.visibility = if (j == i) View.VISIBLE else View.GONE }
-            tb.forEachIndexed { j, t -> t.background = if (j == i) toon(YEL, 14, 2) else null; t.setTextColor(if (j == i) INK else Color.WHITE) }
-            title.text = names[i]; sv.scrollTo(0, 0)
-        }
-        tb.forEachIndexed { i, t -> t.setOnClickListener { sel(i) }; nav.addView(t, LinearLayout.LayoutParams(0, -2, 1f)) }
-        main.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dpi(14), dpi(4), dpi(18), dpi(14)) })
-        frame.addView(main, FrameLayout.LayoutParams(-1, -1)); setContentView(frame)
-        thread {
-            apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }.filter { it.first != packageName }.sortedBy { it.second.lowercase() }
-        }
-        Shizuku.addRequestPermissionResultListener(perm); Shizuku.addBinderReceivedListenerSticky(bind)
-
-        // ===== HOME =====
-        cur = homeBox
-        val hb = card("SPACE-D")
-        hb.addView(tx("v3.0  •  by Darzyy", 12f)); hb.addView(tx("Energi  ∞ / ∞", 24f, YEL, true))
-        hb.addView(pill("🚀  Game Space", RED) { dive() }, LinearLayout.LayoutParams(-1, dpi(60)).apply { topMargin = dpi(12); rightMargin = dpi(4) })
-        val lc = card("Perpustakaan Game")
-        libList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; lc.addView(libList)
-        btn(lc, "Tambah Game +") { pickGame() }
-        lc.addView(tx("Ketuk game untuk membuka Game Space. Tahan lama untuk menghapus.", 12f))
-        renderLib()
-
-        // ===== PROFILE =====
-        cur = profBox
-        val ic = card("SPACE-D")
-        ic.addView(tx("GRATIS", 12f, INK, true).apply { background = toon(YEL, 10, 2); setPadding(dpi(10), dpi(4), dpi(14), dpi(8)) }, LinearLayout.LayoutParams(-2, -2))
-        val uid = getSharedPreferences("lib", 0).getString("uid", null) ?: java.lang.Long.toHexString(System.nanoTime()).takeLast(8).also { getSharedPreferences("lib", 0).edit().putString("uid", it).apply() }
-        ic.addView(tx(uid, 24f, Color.WHITE, true)); ic.addView(tx("Berlaku sampai: Lifetime", 13f))
-        val lay = card("Layanan Istimewa")
-        stT = tx("..."); lay.addView(stT); scT = tx("Skor kesiapan: -", 18f, YEL, true); lay.addView(scT)
-        btn(lay, "Beri izin Shizuku") {
-            try { if (!Shizuku.pingBinder()) toast("Buka aplikasi Shizuku dan mulai dulu") else Shizuku.requestPermission(100) }
-            catch (t: Throwable) { toast("Shizuku belum terpasang atau belum berjalan") }
-        }
-        btn(lay, "Buka aplikasi Shizuku", MNT) {
-            val i = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-            if (i != null) startActivity(i) else toast("Shizuku belum terpasang")
-        }
-        btn(lay, "Beri izin tampil di atas aplikasi lain", RED) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-        val mc = card("Pemantauan Real-time")
-        val a = statTile("Penggunaan RAM"); val s = statTile("Penyimpanan"); val c = statTile("Kecepatan CPU"); val n = statTile("Jaringan")
-        ramT = a.second; ramB = a.third; stoT = s.second; stoB = s.third; cpuT = c.second; netT = n.second; setBar(c.third, 60); setBar(n.third, 40)
-        listOf(listOf(a.first, s.first), listOf(c.first, n.first)).forEach { r ->
-            mc.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-                r.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dpi(3), dpi(8), dpi(6), dpi(4)) }) } })
-        }
-        mc.addView(tx("${Build.MODEL} • Android ${Build.VERSION.RELEASE} • ${Build.SUPPORTED_ABIS[0]}", 12f).apply { gravity = Gravity.CENTER })
-
-        // ===== GAME-LABS =====
-        cur = labsBox
-        val c1 = card("Sentuhan")
-        swRow(c1, "Peningkat sentuhan", "tac") { Feat.tac(it) }
-        swRow(c1, "Tampilkan ketukan", "tch") { Feat.touches(it) }
-        val c2 = card("Display Tuning")
-        iw = et("Lebar px"); ih = et("Tinggi px"); idpi = et("DPI"); pc = tx("", 13f)
-        listOf(iw, ih, idpi).forEach { c2.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(8); rightMargin = dpi(4) }); watch(it) { calc() } }
-        c2.addView(pc)
-        btn(c2, "Isi nilai asli") { iw.setText("$nW"); ih.setText("$nH"); idpi.setText("$nD") }
-        btn(c2, "Tune (kembali otomatis jika tidak dikonfirmasi)", RED) { need {
-            val w = iw.text.toString().toIntOrNull() ?: 0; val h = ih.text.toString().toIntOrNull() ?: 0; val d = idpi.text.toString().toIntOrNull() ?: 0
-            val bad = w < nW * 40 / 100 || w > nW || h < nH * 40 / 100 || h > nH || d < nD * 40 / 100 || d > nD || Math.abs(h.toDouble() / w - nH.toDouble() / nW) > 0.02
-            if (bad) { toast("Nilai tidak aman: pakai 40-100% dan rasio layar sama."); return@need }
-            thread { Feat.applyDisplay(w, h, d); ui.post { confirmDisplay() } }
-        } }
-        btn(c2, "Kembalikan layar ke asli") { need { bg { Feat.resetDisplay(); "Layar kembali normal" } } }
-        val c3 = card("Manajer Preset")
-        c3.addView(tx("Simpan atau muat konfigurasi tampilan. Tahan lama untuk menghapus.", 12f))
-        preBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; c3.addView(preBox)
-        btn(c3, "Simpan sebagai preset", MNT) {
-            val inp = EditText(this).apply { hint = "Nama preset" }
-            AlertDialog.Builder(this).setTitle("Simpan preset").setView(inp).setPositiveButton("Simpan") { _, _ ->
-                val nm = inp.text.toString().trim().replace("|", " ").replace("\n", " ")
-                if (nm.isNotEmpty()) { val m = presets(); m.add(listOf(nm, iw.text.toString(), ih.text.toString(), idpi.text.toString())); savePresets(m); renderPre() }
-            }.setNegativeButton("Batal", null).show()
-        }
-        renderPre()
-        val c4 = card("Layar licin")
-        btnRow(c4, listOf("Auto" to { need { bg { Feat.hz(0) } } }, "60" to { need { bg { Feat.hz(60) } } }, "90" to { need { bg { Feat.hz(90) } } }, "120" to { need { bg { Feat.hz(120) } } }))
-        slider(c4, "Kecepatan animasi", 30, 100, 50, { "$it%" }) { animPct = it }
-        btn(c4, "Terapkan animasi") { need { bg {
-            val v = animPct / 100f
-            Sh.run("settings put global window_animation_scale $v;settings put global transition_animation_scale $v;settings put global animator_duration_scale $v"); "Animasi $animPct%" } } }
-        btn(c4, "Animasi normal (100%)") { need { bg {
-            Sh.run("settings put global window_animation_scale 1.0;settings put global transition_animation_scale 1.0;settings put global animator_duration_scale 1.0"); "Animasi normal" } } }
-        val c5 = card("Fitur")
-        swRow(c5, "Kunci rotasi", "rot") { Feat.rot(it) }
-        swRow(c5, "Jangan ganggu", "dnd") { Feat.dnd(it) }
-        swRow(c5, "Kunci kecerahan", "bri") { Feat.bri(it) }
-        btn(c5, "Pengatur DNS dan Latensi") {
-            val ks = listOf("auto", "cf", "g", "ag", "off", "ping")
-            AlertDialog.Builder(this).setTitle("DNS dan Latensi").setItems(arrayOf("Otomatis", "Cloudflare", "Google", "AdGuard", "Matikan", "Tes latensi")) { _, i ->
-                need { bg { if (ks[i] == "ping") "Ping: " + Feat.pingMs() else Feat.dns(ks[i]) } } }.show()
-        }
-        btn(c5, "Aktifkan Mode Game", MNT) { need { bg { Feat.gameOn(this, maxHz()) } } }
-        btn(c5, "Matikan Mode Game (kembalikan)") { need { bg { Feat.gameOff(this) } } }
-        btn(c5, "Bersihkan RAM") { need { bg { Feat.clean() } } }
-        btn(c5, "Tangkapan layar") { need { bg { Feat.shot() } } }
-        val c6 = card("Crosshair")
-        btn(c6, "1. Beri izin tampil di atas aplikasi lain") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-        btn(c6, "2. Tampilkan crosshair", MNT) {
+    // ---------- dialog ----------
+    private fun tuneDialog() {
+        val w = et("Lebar px", "$cW"); val h = et("Tinggi px", "$cH"); val d = et("DPI", "$cD"); val pc = tx("", 13f, MUT)
+        fun upd() { val a = w.text.toString().toIntOrNull() ?: 0; val b = d.text.toString().toIntOrNull() ?: 0; pc.text = "Resolusi ${a * 100 / nW}%   DPI ${b * 100 / nD}%\nAsli ${nW}x$nH, $nD dpi (aman 40-100%)" }
+        listOf(w, h, d).forEach { watch(it) { upd() } }; upd()
+        val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(22), dpi(10), dpi(22), 0)
+            addView(w, lp(-1, -2).apply { topMargin = dpi(8) }); addView(h, lp(-1, -2).apply { topMargin = dpi(8) }); addView(d, lp(-1, -2).apply { topMargin = dpi(8) }); addView(pc, lp(-1, -2).apply { topMargin = dpi(8) }) }
+        AlertDialog.Builder(this).setTitle("Display Tuning").setView(lay)
+            .setPositiveButton("Terapkan") { _, _ -> applyDisplay(w.text.toString().toIntOrNull() ?: 0, h.text.toString().toIntOrNull() ?: 0, d.text.toString().toIntOrNull() ?: 0) }
+            .setNeutralButton("Asli") { _, _ -> applyDisplay(nW, nH, nD) }.setNegativeButton("Batal", null).show()
+    }
+    private fun presetDialog() {
+        val l = presets(); val names = l.filter { it.size >= 4 }.map { "${it[0]}   ${it[1]}x${it[2]} • ${it[3]}dp" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Manajer Preset (ketuk = pakai)").setItems(names) { _, i -> val p = l[i]; applyDisplay(p[1].toInt(), p[2].toInt(), p[3].toInt()) }
+            .setNeutralButton("Simpan sekarang") { _, _ ->
+                val inp = EditText(this).apply { hint = "Nama preset" }
+                AlertDialog.Builder(this).setTitle("Simpan preset").setView(inp).setPositiveButton("Simpan") { _, _ ->
+                    val nm = inp.text.toString().trim().replace("|", " ").replace("\n", " ")
+                    if (nm.isNotEmpty()) { val m = presets(); m.add(listOf(nm, "$cW", "$cH", "$cD")); savePresets(m); toast("Preset disimpan") }
+                }.setNegativeButton("Batal", null).show()
+            }.setNegativeButton("Hapus semua") { _, _ -> savePresets(emptyList()); toast("Preset dihapus") }.show()
+    }
+    private fun exportPresets() {
+        val s = presets().joinToString("\n") { it.joinToString("|") }
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("preset", s)); toast(if (s.isEmpty()) "Belum ada preset" else "Preset disalin ke papan klip")
+    }
+    private fun xhDialog() {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(20), dpi(8), dpi(20), dpi(8)) }
+        fun add(v: View) { col.addView(v, lp(-1, -2).apply { topMargin = dpi(8) }) }
+        add(outBtn("1. Izin tampil di atas aplikasi lain") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) })
+        add(pillBtn("2. Tampilkan crosshair") {
             if (!Settings.canDrawOverlays(this)) toast("Beri izin overlay dulu") else {
                 if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
                 xp.edit().putBoolean("on", true).apply(); startForegroundService(Intent(this, OverlayService::class.java))
             }
-        }
-        btn(c6, "Sembunyikan crosshair", RED) { xp.edit().putBoolean("on", false).apply(); startService(Intent(this, OverlayService::class.java).setAction("stop")) }
-        btnRow(c6, listOf("Titik", "Plus", "Lingkaran", "Bidik").mapIndexed { i, nm -> nm to { xput("t", i) } })
-        btn(c6, "Pilih gambar dari galeri") { pickImage() }
-        slider(c6, "Ukuran", 20, 200, xp.getInt("sz", 60), { "$it" }) { xput("sz", it) }
-        slider(c6, "Putar", 0, 360, xp.getInt("rot", 0), { "$it derajat" }) { xput("rot", it) }
-        slider(c6, "Geser kiri/kanan", -600, 600, xp.getInt("ox", 0), { "$it" }) { xput("ox", it) }
-        slider(c6, "Geser atas/bawah", -1200, 1200, xp.getInt("oy", 0), { "$it" }) { xput("oy", it) }
-        btnRow(c6, listOf("Hijau" to 0xFF39FF6A.toInt(), "Merah" to 0xFFFF3B3B.toInt(), "Kuning" to 0xFFFFD23F.toInt(), "Cyan" to 0xFF63D8FF.toInt(), "Putih" to Color.WHITE)
-            .map { (nm, col) -> nm to { xput("col", col) } })
-        val c7 = card("Gyro (derajat/detik)")
-        gyT = tx("-", 20f, YEL, true); c7.addView(gyT)
-        btn(c7, "Kalibrasi titik nol", MNT) { go = gc.copyOf(); toast("Dikalibrasi") }
-        c7.addView(tx("Aplikasi hanya membaca sensor. Android tidak mengizinkan menyuntik gyro ke game lain.", 12f))
+        })
+        add(outBtn("Sembunyikan crosshair") { xp.edit().putBoolean("on", false).apply(); startService(Intent(this, OverlayService::class.java).setAction("stop")) })
+        val shapes = LinearLayout(this); listOf("Titik", "Plus", "Lingkaran", "Bidik").forEachIndexed { i, n -> shapes.addView(outBtn(n) { xput("t", i) }, lp(0, -2, 1f).apply { setMargins(dpi(2), 0, dpi(2), 0) }) }; add(shapes)
+        add(outBtn("Pilih gambar dari galeri") { pickImage() })
+        slider(col, "Ukuran", 20, 200, xp.getInt("sz", 60), { "$it" }) { xput("sz", it) }
+        slider(col, "Putar", 0, 360, xp.getInt("rot", 0), { "$it derajat" }) { xput("rot", it) }
+        slider(col, "Geser kiri/kanan", -600, 600, xp.getInt("ox", 0), { "$it" }) { xput("ox", it) }
+        slider(col, "Geser atas/bawah", -1200, 1200, xp.getInt("oy", 0), { "$it" }) { xput("oy", it) }
+        val cs = LinearLayout(this); listOf(0xFF39FF6A.toInt(), 0xFFFF3B3B.toInt(), 0xFFFFD23F.toInt(), 0xFF63D8FF.toInt(), Color.WHITE, ACC).forEach { cc ->
+            cs.addView(View(this).apply { background = rr(cc, 20); setOnClickListener { xput("col", cc) } }, lp(0, dpi(36), 1f).apply { setMargins(dpi(3), dpi(10), dpi(3), 0) }) }
+        add(cs)
+        AlertDialog.Builder(this).setTitle("Crosshair").setView(ScrollView(this).apply { addView(col) }).setPositiveButton("Tutup", null).show()
+    }
+    private fun gyroDialog() {
+        val t = tx("-", 22f, ACC, true); gyT = t
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(22), dpi(14), dpi(22), 0)
+            addView(t); addView(tx("Aplikasi hanya membaca sensor. Android tidak mengizinkan menyuntik gyro ke game lain.", 12f, MUT)) }
+        AlertDialog.Builder(this).setTitle("Kalibrasi Gyro").setView(col).setPositiveButton("Kalibrasi titik nol") { _, _ -> go = gc.copyOf(); toast("Dikalibrasi") }
+            .setNegativeButton("Tutup", null).setOnDismissListener { gyT = null }.show()
+    }
+    private fun listDialog(title: String, items: Array<String>, f: (Int) -> Unit) { AlertDialog.Builder(this).setTitle(title).setItems(items) { _, i -> f(i) }.show() }
 
-        sel(1); refresh(); calc()
+    // ---------- onCreate ----------
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        xp = getSharedPreferences("xh", 0); frame = FrameLayout(this)
+        val main = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val sv = ScrollView(this)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(18), dpi(36), dpi(18), dpi(20)) }
+        sv.addView(root); main.addView(sv, lp(-1, 0, 1f))
+        val uid = getSharedPreferences("lib", 0).getString("uid", null) ?: java.lang.Long.toHexString(System.nanoTime()).takeLast(8).also { getSharedPreferences("lib", 0).edit().putString("uid", it).apply() }
+        titleT = tx("Home", 40f, 0xFFE9DEFF.toInt(), true)
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(titleT, lp(0, -2, 1f)); addView(tx("By Darzyy", 14f, MUT)); addView(chip("ID $uid"), lp(-2, -2).apply { leftMargin = dpi(10) }) }
+        root.addView(head)
+        val homeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val labsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val profBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(homeBox); root.addView(labsBox); root.addView(profBox)
+        val boxes = listOf(profBox, homeBox, labsBox); val keys = listOf("grid", "bolt", "flask"); val names = listOf("Profile", "Home", "Game-Labs")
+        val nav = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dpi(6), dpi(6), dpi(6), dpi(6)); background = Chamfer(0xFF1E2127.toInt(), 0xFF2D3038.toInt(), dpi(1).toFloat(), dpi(18).toFloat()) }
+        val items = keys.map { LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dpi(20), dpi(12), dpi(20), dpi(12)) } }
+        val icos = keys.map { Ico(this, it, MUT) }; val labs = names.map { tx(it, 17f, 0xFFE9DEFF.toInt(), true).apply { setPadding(dpi(8), 0, 0, 0) } }
+        fun sel(i: Int) {
+            boxes.forEachIndexed { j, bx -> bx.visibility = if (j == i) View.VISIBLE else View.GONE; labs[j].visibility = if (j == i) View.VISIBLE else View.GONE
+                icos[j].tint(if (j == i) ACC else MUT); items[j].background = if (j == i) Chamfer(0xFF2B1F4D.toInt(), 0, 0f, dpi(14).toFloat()) else null }
+            titleT.text = names[i]; sv.scrollTo(0, 0)
+        }
+        items.forEachIndexed { i, it2 -> it2.addView(icos[i], lp(dpi(26), dpi(26))); it2.addView(labs[i]); it2.setOnClickListener { sel(i) }; nav.addView(it2) }
+        main.addView(nav, lp(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dpi(14); topMargin = dpi(4) })
+        frame.addView(main, fl(-1, -1, Gravity.NO_GRAVITY)); setContentView(frame)
+        thread { apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }.filter { it.first != packageName }.sortedBy { it.second.lowercase() } }
+        Shizuku.addRequestPermissionResultListener(perm); Shizuku.addBinderReceivedListenerSticky(bind)
+
+        // ===== HOME =====
+        cur = homeBox
+        val ban = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF2B1B52.toInt(), 0xFF5B21B6.toInt())).apply { cornerRadius = dpi(24).toFloat() } }
+        ban.addView(ImageView(this).apply { setImageResource(R.drawable.jester); alpha = .35f }, fl(dpi(190), dpi(210), Gravity.END or Gravity.TOP).apply { setMargins(0, dpi(-20), dpi(-10), 0) })
+        val bc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(20), dpi(18), dpi(20), dpi(18))
+            addView(tx("GAME", 16f, 0xFFD9CCF2.toInt())); addView(tx("SPACE-D", 42f, Color.WHITE, true)); addView(tx("V4.0", 14f, 0xFFD9CCF2.toInt())) }
+        val eg = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dpi(16), 0, 0)
+            addView(FrameLayout(this@MainActivity).apply { background = rr(0x33FFFFFF, 26); addView(Ico(this@MainActivity, "bolt", Color.WHITE), fl(dpi(24), dpi(24), Gravity.CENTER)) }, lp(dpi(52), dpi(52)))
+            addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(12), 0, 0, 0); addView(tx("Energi", 13f, 0xFFD9CCF2.toInt())); addView(tx("∞ / ∞", 24f, Color.WHITE, true)) }, lp(0, -2, 1f))
+            addView(LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER; background = rr(0xFF7C3AED.toInt(), 30); setPadding(dpi(20), dpi(12), dpi(20), dpi(12))
+                addView(tx("Game\nSpace", 17f, Color.WHITE, true)); addView(Ico(this@MainActivity, "rocket", Color.WHITE), lp(dpi(26), dpi(26)).apply { leftMargin = dpi(10) }); setOnClickListener { dive() } }) }
+        bc.addView(eg); ban.addView(bc); cur.addView(ban, lp(-1, -2).apply { topMargin = dpi(16) })
+        sec("Perpustakaan Game", chip("Tambah Game  +", TXT, 0xFF23272E.toInt()).apply { setOnClickListener { pickGame() } })
+        libList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; cur.addView(libList)
+        renderLib()
+
+        // ===== PROFILE =====
+        cur = profBox
+        val ic = card()
+        ic.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(chip("Gratis"), lp(0, -2, 1f).apply { }); addView(iconBox("bolt"), lp(dpi(48), dpi(48))) })
+        ic.addView(tx(uid, 28f, Color.WHITE, true), lp(-2, -2).apply { topMargin = dpi(8) }); ic.addView(tx("Berlaku Sampai: Lifetime", 15f, MUT))
+        ic.addView(pillBtn("AKTIFKAN SHIZUKU") {
+            try { if (!Shizuku.pingBinder()) toast("Buka aplikasi Shizuku dan jalankan dulu") else Shizuku.requestPermission(100) }
+            catch (t: Throwable) { toast("Shizuku belum terpasang atau belum berjalan") }
+        }, lp(-1, -2).apply { topMargin = dpi(14) })
+        ic.addView(outBtn("Buka aplikasi Shizuku") {
+            val i = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api"); if (i != null) startActivity(i) else toast("Shizuku belum terpasang")
+        }, lp(-1, -2).apply { topMargin = dpi(10) })
+        ic.addView(outBtn("Izin tampil di atas aplikasi lain") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }, lp(-1, -2).apply { topMargin = dpi(10) })
+        val sc = card()
+        stChip = chip("INACTIVE", MUT, 0xFF2A2D34.toInt()); stSub = tx("...", 13f, MUT)
+        sc.addView(row("bolt", "Layanan Istimewa", null, stChip)); sc.addView(stSub)
+        lvT = tx("0 / 3", 30f, ACC, true); scT = tx("0 / 100", 30f, ACC, true)
+        sc.addView(LinearLayout(this).apply { background = rr(CARD2, 18); setPadding(dpi(16), dpi(14), dpi(16), dpi(14))
+            addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(tx("Level Lingkungan", 14f, MUT)); addView(lvT) }, lp(0, -2, 1f))
+            addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(tx("Skor Lingkungan", 14f, MUT)); addView(scT) }, lp(0, -2, 1f)) }, lp(-1, -2).apply { topMargin = dpi(12) })
+        sec("Pemantauan Real-time", chip("V4.0", TXT, 0xFF23272E.toInt()))
+        val a = statTile("ram", "Penggunaan RAM"); val s = statTile("disk", "Penyimpanan"); val c = statTile("speed", "Kecepatan CPU"); val n = statTile("wifi", "Jaringan")
+        ramT = a.second; ramB = a.third; stoT = s.second; stoB = s.third; cpuT = c.second; netT = n.second; setBar(c.third, 60); setBar(n.third, 40)
+        listOf(listOf(a.first, s.first), listOf(c.first, n.first)).forEach { r ->
+            cur.addView(LinearLayout(this).apply { r.forEach { addView(it, lp(0, -2, 1f).apply { setMargins(dpi(4), dpi(8), dpi(4), 0) }) } }) }
+        cur.addView(tx("${Build.MODEL} • Android ${Build.VERSION.RELEASE} • ${Build.SUPPORTED_ABIS[0]}", 13f, MUT).apply { gravity = Gravity.CENTER; setPadding(0, dpi(16), 0, 0) })
+
+        // ===== GAME-LABS =====
+        cur = labsBox
+        val c1 = card()
+        c1.addView(row("touch", "Peningkat Sentuhan HW", "Respons sentuhan lebih cepat", swt("tac") { Feat.tac(it) })); c1.addView(div())
+        c1.addView(row("ripple", "Tampilkan Ketukan", "Titik sentuhan di layar", swt("tch") { Feat.touches(it) }))
+        sec("Setelan Tampilan")
+        val c2 = card()
+        c2.addView(row("gear", "Manajer Preset", "Simpan atau muat konfigurasi tampilan.", null))
+        c2.addView(LinearLayout(this).apply { addView(outBtn("Ekspor") { exportPresets() }, lp(0, -2, 1f).apply { rightMargin = dpi(6) }); addView(pillBtn("Kelola") { presetDialog() }, lp(0, -2, 1f).apply { leftMargin = dpi(6) }) }, lp(-1, -2).apply { topMargin = dpi(8) })
+        tuneSub = tx("${cW}x$cH  •  ${cD}dp", 14f, ACC, true)
+        c2.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = rr(CARD2, 18); setPadding(dpi(14), dpi(12), dpi(14), dpi(12))
+            addView(iconBox("pad"), lp(dpi(52), dpi(52)))
+            addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(14), 0, 0, 0); addView(tx("Display Tuning", 18f, TXT, true)); addView(tuneSub) }, lp(0, -2, 1f))
+            addView(pillBtn("Tune") { tuneDialog() }) }, lp(-1, -2).apply { topMargin = dpi(14) })
+        val c3 = card()
+        c3.addView(row("refresh", "Refresh Rate", "Auto / 60 / 90 / 120 Hz", null) { listDialog("Refresh Rate", arrayOf("Auto", "60 Hz", "90 Hz", "120 Hz")) { i -> need { bg { Feat.hz(intArrayOf(0, 60, 90, 120)[i]) } } } }); c3.addView(div())
+        c3.addView(row("speed", "Kecepatan Animasi", "Normal, 0,75x, 0,5x, 0,3x", null) { listDialog("Animasi", arrayOf("Normal 1x", "0,75x", "0,5x", "0,3x")) { i -> need { bg {
+            val v = floatArrayOf(1f, .75f, .5f, .3f)[i]; Sh.run("settings put global window_animation_scale $v;settings put global transition_animation_scale $v;settings put global animator_duration_scale $v"); "Animasi ${v}x" } } } })
+        sec("Setelan Fitur")
+        val c4 = card()
+        c4.addView(row("wifi", "Pengatur DNS & Latensi", "Cloudflare, Google, AdGuard, tes ping", null) {
+            val ks = listOf("auto", "cf", "g", "ag", "off", "ping")
+            listDialog("DNS dan Latensi", arrayOf("Otomatis", "Cloudflare", "Google", "AdGuard", "Matikan", "Tes latensi")) { i -> need { bg { if (ks[i] == "ping") "Ping: " + Feat.pingMs() else Feat.dns(ks[i]) } } } }); c4.addView(div())
+        c4.addView(row("gyro", "Kalibrasi Gyro", "Baca sensor dan nol-kan", null) { gyroDialog() }); c4.addView(div())
+        c4.addView(row("cross", "Crosshair", "Bentuk, ukuran, putar 360, posisi, galeri", null) { xhDialog() }); c4.addView(div())
+        c4.addView(row("lock", "Kunci Rotasi", null, swt("rot") { Feat.rot(it) })); c4.addView(div())
+        c4.addView(row("moon", "Jangan Ganggu", null, swt("dnd") { Feat.dnd(it) })); c4.addView(div())
+        c4.addView(row("sun", "Kunci Kecerahan", null, swt("bri") { Feat.bri(it) })); c4.addView(div())
+        c4.addView(row("bolt", "Mode Game", "Animasi cepat, refresh tertinggi, DND, tutup aplikasi latar", swt("mg") { if (it) Feat.gameOn(this, maxHz()) else Feat.gameOff(this) })); c4.addView(div())
+        c4.addView(row("ram", "Bersihkan RAM", "Tutup aplikasi latar belakang", null) { need { bg { val x = freeMb(); Feat.clean(); Thread.sleep(1500); "RAM bebas: $x -> ${freeMb()} MB" } } }); c4.addView(div())
+        c4.addView(row("shot", "Tangkapan Layar", "Tersimpan di Pictures/SPACE-D", null) { need { bg { Feat.shot() } } })
+
+        sel(1); refresh()
         if (intent.getBooleanExtra("pick", false)) pickImage()
     }
 
@@ -323,97 +343,69 @@ class MainActivity : Activity(), SensorEventListener {
     private fun pickGame() {
         if (lib().size >= 10) { toast("Maksimal 10 game"); return }
         if (apps.isEmpty()) { toast("Daftar aplikasi masih dimuat, coba lagi"); return }
-        AlertDialog.Builder(this).setTitle("Pilih game").setItems(apps.map { it.second }.toTypedArray()) { _, i ->
-            val p = apps[i].first; if (p !in lib()) { saveLib(lib() + p); renderLib() }
-        }.show()
+        listDialog("Pilih game", apps.map { it.second }.toTypedArray()) { i -> val p = apps[i].first; if (p !in lib()) { saveLib(lib() + p); renderLib() } }
     }
     private fun renderLib() {
         libList.removeAllViews(); val l = lib()
-        if (l.isEmpty()) libList.addView(tx("Belum ada game. Ketuk Tambah Game +.", 13f))
+        if (l.isEmpty()) libList.addView(tx("Belum ada game. Ketuk Tambah Game +.", 14f, MUT).apply { setPadding(0, dpi(14), 0, 0) })
         l.forEach { p ->
-            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dpi(6), 0, dpi(6)) }
+            val r = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = rr(CARD, 22); setPadding(dpi(14), dpi(14), dpi(14), dpi(14)) }
             val ic = ImageView(this); try { ic.setImageDrawable(packageManager.getApplicationIcon(p)) } catch (t: Throwable) {}
-            r.addView(ic, LinearLayout.LayoutParams(dpi(46), dpi(46)))
-            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(12), 0, 0, 0)
-                addView(tx(label(p), 16f, Color.WHITE, true)); addView(tx("Dibuka ${getSharedPreferences("cnt", 0).getInt(p, 0)} kali", 12f)) }
-            r.addView(col)
-            r.setOnClickListener { dive() }
-            r.setOnLongClickListener { saveLib(lib() - p); renderLib(); toast(label(p) + " dihapus"); true }
-            libList.addView(r)
+            r.addView(ic, lp(dpi(60), dpi(60)))
+            val tm = usage[p]; val sub = if (tm != null && tm > 0) "⏱ " + fmtT(tm) else "⏱ Dibuka ${getSharedPreferences("cnt", 0).getInt(p, 0)} kali"
+            r.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(14), 0, 0, 0); addView(tx(label(p), 20f, Color.WHITE, true)); addView(tx(sub, 14f, MUT)) }, lp(0, -2, 1f))
+            r.addView(tx("›", 24f, TXT, true).apply { gravity = Gravity.CENTER; background = rr(0xFF2A2D34.toInt(), 22) }, lp(dpi(44), dpi(44)))
+            r.setOnClickListener { dive() }; r.setOnLongClickListener { saveLib(lib() - p); renderLib(); toast(label(p) + " dihapus"); true }
+            libList.addView(r, lp(-1, -2).apply { topMargin = dpi(12) })
         }
     }
 
     private fun dive() {
-        val dm = resources.displayMetrics; val H = dm.heightPixels.toFloat(); val W = dm.widthPixels
-        val ov = FrameLayout(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF2F8CFF.toInt(), 0xFF8FD3FF.toInt(), 0xFFE1F4FF.toInt())); isClickable = true
-        }
-        frame.addView(ov, FrameLayout.LayoutParams(-1, -1))
-        val an = mutableListOf<Animator>()
-        repeat(16) {
-            val len = dpi(60 + (Math.random() * 120).toInt())
-            val w = View(this).apply { setBackgroundColor(0xAAFFFFFF.toInt()); x = (Math.random() * W).toFloat() }
-            ov.addView(w, FrameLayout.LayoutParams(dpi(2), len))
-            an.add(ObjectAnimator.ofFloat(w, "translationY", H, -len.toFloat()).apply { duration = (400 + Math.random() * 500).toLong(); repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator(); start() })
-        }
-        repeat(5) {
-            val c = View(this).apply { background = GradientDrawable().apply { setColor(0xDDFFFFFF.toInt()); cornerRadius = dpi(30).toFloat() }; x = (Math.random() * W * 0.8).toFloat() }
-            ov.addView(c, FrameLayout.LayoutParams(dpi(140), dpi(54)))
-            an.add(ObjectAnimator.ofFloat(c, "translationY", H, -dpi(60).toFloat()).apply { duration = (1200 + Math.random() * 1200).toLong(); repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator(); start() })
-        }
-        val hero = ImageView(this).apply { setImageResource(R.drawable.hero); translationY = -H; scaleX = .7f; scaleY = .7f }
-        ov.addView(hero, FrameLayout.LayoutParams(dpi(300), dpi(313), Gravity.CENTER))
-        val wob = ObjectAnimator.ofFloat(hero, "rotation", -9f, 9f).apply { duration = 280; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() }
-        hero.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(1300).setInterpolator(BounceInterpolator()).start()
-        val txt = tx("GAME SPACE", 34f, Color.WHITE, true).apply { gravity = Gravity.CENTER; alpha = 0f }
-        ov.addView(txt, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = dpi(90) })
-        ui.postDelayed({ wob.cancel(); hero.animate().rotation(0f).setDuration(150).start(); txt.animate().alpha(1f).setDuration(250).start() }, 1300)
-        ui.postDelayed({ an.forEach { it.cancel() }; frame.removeView(ov); openGS() }, 2100)
+        val ov = FrameLayout(this).apply { isClickable = true }
+        ov.addView(WalkView(this), fl(-1, -1, Gravity.NO_GRAVITY))
+        val txt = tx("GAME SPACE", 34f, Color.WHITE, true).apply { gravity = Gravity.CENTER; alpha = 0f; letterSpacing = .12f }
+        ov.addView(txt, fl(-1, -2, Gravity.TOP).apply { topMargin = dpi(60) })
+        frame.addView(ov, fl(-1, -1, Gravity.NO_GRAVITY))
+        ui.postDelayed({ txt.animate().alpha(1f).setDuration(300).start() }, 900)
+        ui.postDelayed({ frame.removeView(ov); openGS() }, 2700)
     }
 
     private fun openGS() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        val ov = FrameLayout(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1B3FA8.toInt(), 0xFF0A1440.toInt())); isClickable = true }
+        val ov = FrameLayout(this).apply { isClickable = true }
+        ov.addView(NeonBg(this), fl(-1, -1, Gravity.NO_GRAVITY))
         val l = lib(); var si = 0
-        ov.addView(ImageView(this).apply { setImageResource(R.drawable.logo); adjustViewBounds = true }, FrameLayout.LayoutParams(dpi(170), -2, Gravity.TOP or Gravity.START).apply { setMargins(dpi(22), dpi(14), 0, 0) })
-        val bi = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val lv = bi?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
-        val clock = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
-        ov.addView(tx("🔋 $lv%\n$clock", 15f, Color.WHITE, true).apply { gravity = Gravity.END }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dpi(14), dpi(24), 0) })
-        val tT = tx("-", 30f, YEL, true); val fT = tx("-", 30f, RED, true); val pT = tx("-", 30f, MNT, true)
-        ov.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
-            addView(tT); addView(tx("Suhu baterai", 12f)); addView(fT); addView(tx("Kecepatan CPU", 12f)) },
-            FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dpi(30) })
-        ov.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END
-            addView(pT); addView(tx("Interval ping", 12f)) }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dpi(30) })
-        val temp = (bi?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
-        tT.text = "%.1f C".format(temp)
-        thread { if (Sh.ready()) { val f = Feat.freq(); val p = Feat.pingMs(); ui.post { fT.text = f; pT.text = p } } }
-        val gi = ImageView(this); val gn = tx("", 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER_VERTICAL }
-        val gcard = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dpi(20), dpi(14), dpi(26), dpi(26)); background = toon(CARD, 24, 5)
-            addView(gi, LinearLayout.LayoutParams(dpi(72), dpi(72))); addView(gn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpi(16) }) }
-        fun show() {
-            if (l.isEmpty()) { gn.text = "Belum ada game"; gi.setImageDrawable(null); return }
-            val p = l[si]; gn.text = label(p); try { gi.setImageDrawable(packageManager.getApplicationIcon(p)) } catch (t: Throwable) {}
-        }
+        ov.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.jester) }, lp(dpi(46), dpi(46))); addView(tx("SPACE-D", 24f, TXT, true).apply { setPadding(dpi(8), 0, 0, 0) }) },
+            fl(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dpi(22), dpi(12), 0, 0) })
+        ov.addView(ImageView(this).apply { setImageResource(R.drawable.jester) }, fl(dpi(34), dpi(34), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dpi(4) })
+        val bi = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)); val lv = bi?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
+        val clock = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.getDefault()).format(java.util.Date())
+        ov.addView(tx("▮▮▮▮ $lv%\n$clock", 16f, TXT, true).apply { gravity = Gravity.END }, fl(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dpi(12), dpi(26), 0) })
+        val tT = tx("-", 34f, Color.WHITE, true); val fT = tx("-", 22f, ACC, true); val pT = tx("-", 34f, Color.WHITE, true); val pT2 = tx("-", 22f, ACC, true)
+        ov.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(tT); addView(tx("Suhu baterai", 13f, MUT)); addView(fT) }, fl(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dpi(34) })
+        ov.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; addView(pT); addView(tx("Interval Ping", 13f, MUT)); addView(pT2) }, fl(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dpi(34) })
+        val temp = (bi?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0; tT.text = "%.1f°C".format(temp)
+        thread { if (Sh.ready()) { val f = Feat.freq(); val p = Feat.pingMs(); ui.post { fT.text = "$f"; pT.text = p; pT2.text = "ping" } } }
+        val gi = ImageView(this); val gn = tx("", 26f, Color.WHITE, true)
+        val gcard = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dpi(20), dpi(16), dpi(20), dpi(16)); background = Chamfer(0xCC17141F.toInt(), 0x66FFFFFF, dpi(1).toFloat(), dpi(16).toFloat())
+            addView(gi, lp(dpi(76), dpi(76))); addView(gn, lp(-2, -2).apply { leftMargin = dpi(18) }) }
+        fun show() { if (l.isEmpty()) { gn.text = "Belum ada game"; gi.setImageDrawable(null); return }; val p = l[si]; gn.text = label(p); try { gi.setImageDrawable(packageManager.getApplicationIcon(p)) } catch (t: Throwable) {} }
         show()
-        ov.addView(gcard, FrameLayout.LayoutParams(dpi(330), -2, Gravity.CENTER))
-        fun arrow(t: String, g: Int, d: Int) = tx(t, 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dpi(16), dpi(10), dpi(20), dpi(16)); background = toon(BLU, 16, 3)
-            setOnClickListener { if (l.isNotEmpty()) { si = (si + d + l.size) % l.size; show() } } }
-        ov.addView(arrow("◀", 0, -1), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { leftMargin = -dpi(250) * 2 + dpi(0) ; setMargins(0, 0, dpi(440), 0) })
-        ov.addView(arrow("▶", 0, 1), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { setMargins(dpi(440), 0, 0, 0) })
-        ov.addView(pill("LUNCURKAN", RED) { if (l.isEmpty()) toast("Tambah game dulu di Home") else launchGame(l[si], ov) },
-            FrameLayout.LayoutParams(dpi(300), dpi(62), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dpi(18) })
-        ov.addView(tx("⏻", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = toonOval(0xFF2A4BC0.toInt()); setOnClickListener { closeGS(ov) } },
-            FrameLayout.LayoutParams(dpi(52), dpi(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(dpi(24), 0, 0, dpi(20)) })
-        frame.addView(ov, FrameLayout.LayoutParams(-1, -1))
+        ov.addView(gcard, fl(dpi(340), dpi(150), Gravity.CENTER))
+        fun arrow(t: String, d: Int) = tx(t, 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = rr(0x6623272E, 14); setOnClickListener { if (l.isNotEmpty()) { si = (si + d + l.size) % l.size; show() } } }
+        ov.addView(arrow("◀", -1), fl(dpi(46), dpi(60), Gravity.CENTER).apply { rightMargin = dpi(450) }); ov.addView(arrow("▶", 1), fl(dpi(46), dpi(60), Gravity.CENTER).apply { leftMargin = dpi(450) })
+        ov.addView(tx("LUNCURKAN", 24f, 0xFF120A24.toInt(), true).apply { gravity = Gravity.CENTER; letterSpacing = .1f
+            background = Chamfer(PINK, 0, 0f, dpi(24).toFloat(), dpi(24).toFloat(), 0f, 0f, ACC); setOnClickListener { if (l.isEmpty()) toast("Tambah game dulu di Home") else launchGame(l[si], ov) } },
+            fl(dpi(300), dpi(58), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        ov.addView(FrameLayout(this).apply { setOnClickListener { closeGS(ov) }; addView(Ico(this@MainActivity, "power", MUT), fl(dpi(26), dpi(26), Gravity.CENTER)) }, fl(dpi(50), dpi(50), Gravity.BOTTOM or Gravity.START).apply { setMargins(dpi(24), 0, 0, dpi(18)) })
+        ov.addView(tx(getSharedPreferences("lib", 0).getString("uid", "") ?: "", 12f, MUT), fl(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dpi(26), dpi(18)) })
+        frame.addView(ov, fl(-1, -1, Gravity.NO_GRAVITY))
     }
     private fun closeGS(ov: View) { frame.removeView(ov); requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
 
     private fun launchGame(p: String, ov: View) {
-        if (!Settings.canDrawOverlays(this)) {
-            toast("Beri izin tampil di atas aplikasi lain dulu"); startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))); return
-        }
+        if (!Settings.canDrawOverlays(this)) { toast("Beri izin tampil di atas aplikasi lain dulu"); startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))); return }
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         getSharedPreferences("lib", 0).edit().putString("cur", p).apply()
         val cn = getSharedPreferences("cnt", 0); cn.edit().putInt(p, cn.getInt(p, 0) + 1).apply()
@@ -428,14 +420,11 @@ class MainActivity : Activity(), SensorEventListener {
         override fun run() {
             val mi = ActivityManager.MemoryInfo(); (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
             val ram = (100 - mi.availMem * 100 / mi.totalMem).toInt()
-            val st = StatFs(Environment.getDataDirectory().path); val sto = (100 - st.availableBytes * 100 / st.totalBytes).toInt()
-            tk++
+            val st = StatFs(Environment.getDataDirectory().path); val sto = (100 - st.availableBytes * 100 / st.totalBytes).toInt(); tk++
             thread {
                 val ok = Sh.ready(); val fq = if (ok) Feat.freq() else "-"; val pg = if (ok && tk % 3 == 1) Feat.pingMs() else null
-                ui.post {
-                    ramT.text = "$ram%"; setBar(ramB, ram); stoT.text = "$sto%"; setBar(stoB, sto); cpuT.text = fq; if (pg != null) netT.text = pg
-                    scT.text = "Skor kesiapan: ${freeScore()} / 100"
-                }
+                ui.post { ramT.text = "$ram%"; setBar(ramB, ram); stoT.text = "$sto%"; setBar(stoB, sto); cpuT.text = fq; if (pg != null) netT.text = pg
+                    lvT.text = "${level()} / 3"; scT.text = "${score()} / 100" }
             }
             ui.postDelayed(this, 2000)
         }
@@ -449,7 +438,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onDestroy() { Shizuku.removeRequestPermissionResultListener(perm); Shizuku.removeBinderReceivedListener(bind); super.onDestroy() }
     override fun onSensorChanged(e: SensorEvent) {
         for (i in 0..2) gc[i] = Math.toDegrees(e.values[i].toDouble()).toFloat()
-        gyT.text = "X %.1f   Y %.1f   Z %.1f".format(gc[0] - go[0], gc[1] - go[1], gc[2] - go[2])
+        gyT?.text = "X %.1f   Y %.1f   Z %.1f".format(gc[0] - go[0], gc[1] - go[1], gc[2] - go[2])
     }
     override fun onAccuracyChanged(s: Sensor?, a: Int) {}
 }

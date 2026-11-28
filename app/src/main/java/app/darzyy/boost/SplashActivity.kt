@@ -4,102 +4,90 @@ import android.animation.*
 import android.app.Activity
 import android.content.*
 import android.graphics.*
-import android.graphics.drawable.GradientDrawable
-import android.os.Bundle
+import android.os.*
 import android.view.*
 import android.view.animation.*
 import android.widget.*
 
-class Streaks(c: Context) : View(c) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = 4f; strokeCap = Paint.Cap.ROUND }
-    private val ys = FloatArray(26) { Math.random().toFloat() }
-    private val ls = FloatArray(26) { 120f + Math.random().toFloat() * 260f }
-    private val sp = FloatArray(26) { 0.4f + Math.random().toFloat() * 1.1f }
-    var boost = 1f
+class Spot(c: Context) : View(c) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(cv: Canvas) {
-        val t = System.nanoTime() / 1e9f
-        for (i in ys.indices) {
-            val x = ((t * sp[i] * 600f * boost + i * 97f) % (width + ls[i] * 2)) - ls[i]
-            p.alpha = (60 + sp[i] * 100).toInt().coerceAtMost(255)
-            val y = ys[i] * height
-            cv.drawLine(x, y, x + ls[i], y, p)
-        }
-        postInvalidateOnAnimation()
+        val w = width.toFloat(); val h = height.toFloat(); val pa = Path()
+        pa.moveTo(w * .46f, 0f); pa.lineTo(w * .54f, 0f); pa.lineTo(w * .88f, h * .78f); pa.lineTo(w * .12f, h * .78f); pa.close()
+        p.shader = LinearGradient(0f, 0f, 0f, h * .78f, 0x88E9D5FF.toInt(), 0x0DA855F7, Shader.TileMode.CLAMP); cv.drawPath(pa, p)
     }
 }
 
-class SplashActivity : Activity() {
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+class Curtain(c: Context, private val inner: Boolean) : View(c) {
+    private val p = Paint()
+    override fun onDraw(cv: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat(); val sw = w / 5f
+        for (i in 0 until 5) { p.color = if (i % 2 == 0) 0xFF4C1D95.toInt() else 0xFF3B1578.toInt(); cv.drawRect(i * sw, 0f, (i + 1) * sw + 1, h, p) }
+        p.shader = LinearGradient(0f, 0f, 0f, h, 0x00000000, 0xAA000000.toInt(), Shader.TileMode.CLAMP); cv.drawRect(0f, 0f, w, h, p); p.shader = null
+        p.color = 0xFFFFD23F.toInt(); if (inner) cv.drawRect(w - 8f, 0f, w, h, p) else cv.drawRect(0f, 0f, 8f, h, p)
+    }
+}
 
+/** Animasi masuk: tirai panggung terbuka, lampu sorot, joker jatuh, teks glitch. */
+class SplashActivity : Activity() {
+    private val ui = Handler(Looper.getMainLooper())
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        val dm = resources.displayMetrics
-        val root = FrameLayout(this)
-        root.background = GradientDrawable().apply {
-            gradientType = GradientDrawable.RADIAL_GRADIENT; gradientRadius = dp(520).toFloat()
-            setGradientCenter(.5f, .5f)
-            colors = intArrayOf(0xFF1F6BFF.toInt(), 0xFF0B2A8A.toInt(), 0xFF06143A.toInt())
+        val dm = resources.displayMetrics; val W = dm.widthPixels.toFloat(); val H = dm.heightPixels.toFloat()
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF07050D.toInt()) }
+        val spot = Spot(this).apply { alpha = 0f }; root.addView(spot, FrameLayout.LayoutParams(-1, -1))
+        val floor = View(this).apply { background = rr(0x66A855F7, 200); alpha = 0f }
+        root.addView(floor, FrameLayout.LayoutParams(dpi(220), dpi(34), Gravity.CENTER).apply { topMargin = dpi(190) })
+        val jes = ImageView(this).apply { setImageResource(R.drawable.jester); adjustViewBounds = true; translationY = -H }
+        root.addView(jes, FrameLayout.LayoutParams((W * .6f).toInt(), -2, Gravity.CENTER).apply { bottomMargin = dpi(60) })
+        val letters = "SPACE-D".map { ch -> tx(ch.toString(), 38f, TXT, true).apply { alpha = 0f; letterSpacing = .08f } }
+        val word = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; letters.forEach { addView(it) } }
+        root.addView(word, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { topMargin = dpi(230) })
+        val sub = tx("G A M E   S P A C E", 12f, MUT, true).apply { alpha = 0f }
+        root.addView(sub, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { topMargin = dpi(290) })
+        val enter = tx("ENTER  ›››", 22f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER; letterSpacing = .12f; background = Chamfer(ACD, ACC, dpi(2).toFloat(), dpi(16).toFloat(), fill2 = 0xFF6B21A8.toInt())
+            alpha = 0f; translationY = dpi(30).toFloat(); isEnabled = false
         }
-        val st = Streaks(this); root.addView(st, FrameLayout.LayoutParams(-1, -1))
-        val lw = (dm.widthPixels * 0.86f).toInt()
-        val box = FrameLayout(this)
-        for (i in 8 downTo 1) {   // lapisan belakang = efek tebal 3D
-            val iv = ImageView(this); iv.setImageResource(R.drawable.logo); iv.adjustViewBounds = true
-            iv.setColorFilter(0xFF0A2A9A.toInt(), PorterDuff.Mode.SRC_ATOP)
-            iv.translationX = i * dp(1) * 1.1f; iv.translationY = i * dp(1) * 1.1f
-            box.addView(iv, FrameLayout.LayoutParams(lw, -2))
-        }
-        val front = ImageView(this); front.setImageResource(R.drawable.logo); front.adjustViewBounds = true
-        box.addView(front, FrameLayout.LayoutParams(lw, -2))
-        root.addView(box, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { bottomMargin = dp(60) })
-        box.cameraDistance = 12000f * dm.density
-        box.alpha = 0f
-        val ring = View(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(dp(4), 0xFF63D8FF.toInt()) }
-            alpha = 0f
-        }
-        root.addView(ring, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
-        val enter = Button(this).apply {
-            text = "ENTER  ›››"; textSize = 24f; setTypeface(null, Typeface.BOLD_ITALIC); letterSpacing = .12f
-            setTextColor(Color.WHITE); isAllCaps = false; stateListAnimator = null
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFFFF4B52.toInt(), 0xFFE8262D.toInt())).apply {
-                cornerRadius = dp(40).toFloat(); setStroke(dp(3), Color.WHITE)
-            }
-            alpha = 0f; translationY = dp(40).toFloat(); isEnabled = false
-        }
-        root.addView(enter, FrameLayout.LayoutParams((dm.widthPixels * 0.8f).toInt(), dp(66), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(60) })
-        val sd = tx("SPACE-D", 30f, YEL, true).apply { alpha = 0f; gravity = Gravity.CENTER }
-        root.addView(sd, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { topMargin = dp(190) })
+        root.addView(enter, FrameLayout.LayoutParams((W * .7f).toInt(), dpi(62), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dpi(56) })
+        val cl = Curtain(this, true); val cr = Curtain(this, false)
+        root.addView(cl, FrameLayout.LayoutParams((W / 2f).toInt() + 2, -1, Gravity.START)); root.addView(cr, FrameLayout.LayoutParams((W / 2f).toInt() + 2, -1, Gravity.END))
         setContentView(root)
 
-        val idle = mutableListOf<Animator>()
-        fun landed() {
-            sd.animate().alpha(1f).setDuration(200).start()
-            ring.alpha = .9f; ring.animate().scaleX(30f).scaleY(30f).alpha(0f).setDuration(700).start()
-            idle.add(ObjectAnimator.ofFloat(box, "rotationY", -10f, 10f).apply { duration = 2200; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() })
-            idle.add(ObjectAnimator.ofFloat(box, "translationY", -dp(8).toFloat(), dp(8).toFloat()).apply { duration = 1500; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() })
-            enter.isEnabled = true; enter.animate().alpha(1f).translationY(0f).setDuration(200).start()
-            idle.add(ObjectAnimator.ofPropertyValuesHolder(enter, PropertyValuesHolder.ofFloat("scaleX", 1f, 1.05f), PropertyValuesHolder.ofFloat("scaleY", 1f, 1.05f))
-                .apply { duration = 700; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() })
+        fun glitch() {
+            var n = 0
+            val r = object : Runnable { override fun run() {
+                n++; val cols = intArrayOf(TXT, PINK, IND, ACC)
+                word.translationX = if (n < 9) (Math.random() * dpi(10) - dpi(5)).toFloat() else 0f
+                letters.forEach { it.setTextColor(if (n < 9) cols[(Math.random() * 4).toInt()] else TXT) }
+                if (n < 10) ui.postDelayed(this, 55)
+            } }
+            ui.post(r)
         }
-        root.post {
-            ObjectAnimator.ofPropertyValuesHolder(box,
-                PropertyValuesHolder.ofFloat("rotationY", -360f, 0f), PropertyValuesHolder.ofFloat("scaleX", .25f, 1f),
-                PropertyValuesHolder.ofFloat("scaleY", .25f, 1f), PropertyValuesHolder.ofFloat("alpha", 0f, 1f)).apply {
-                duration = 800; interpolator = OvershootInterpolator(1.1f)
-                addListener(object : AnimatorListenerAdapter() { override fun onAnimationEnd(a: Animator) { landed() } })
-                start()
-            }
-        }
+        ui.postDelayed({
+            cl.animate().translationX(-W / 2f - 12).setDuration(650).setInterpolator(AccelerateDecelerateInterpolator()).start()
+            cr.animate().translationX(W / 2f + 12).setDuration(650).setInterpolator(AccelerateDecelerateInterpolator()).start()
+        }, 200)
+        ui.postDelayed({
+            spot.animate().alpha(1f).setDuration(300).start(); floor.animate().alpha(1f).setDuration(500).start()
+            jes.animate().translationY(0f).setDuration(650).setInterpolator(BounceInterpolator()).start()
+        }, 600)
+        ui.postDelayed({
+            letters.forEachIndexed { i, t -> t.animate().setStartDelay(i * 40L).alpha(1f).setDuration(120).start() }
+            sub.animate().setStartDelay(300).alpha(1f).setDuration(250).start(); glitch()
+        }, 1200)
+        ui.postDelayed({
+            enter.animate().alpha(1f).translationY(0f).setDuration(260).withEndAction {
+                enter.isEnabled = true
+                ObjectAnimator.ofPropertyValuesHolder(enter, PropertyValuesHolder.ofFloat("scaleX", 1f, 1.04f), PropertyValuesHolder.ofFloat("scaleY", 1f, 1.04f))
+                    .apply { duration = 650; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() }
+            }.start()
+        }, 1450)
         enter.setOnClickListener {
-            enter.isEnabled = false; idle.forEach { it.cancel() }
-            box.animate().rotationY(540f).scaleX(1.7f).scaleY(1.7f).alpha(0f).setDuration(450).setInterpolator(AccelerateInterpolator()).start()
-            enter.animate().alpha(0f).translationY(dp(40).toFloat()).setDuration(400).start()
-            st.boost = 4f
-            root.postDelayed({
-                startActivity(Intent(this, MainActivity::class.java))
-                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out); finish()
-            }, 500)
+            enter.isEnabled = false; enter.animate().alpha(0f).setDuration(150).start()
+            cl.animate().translationX(0f).setDuration(380).setInterpolator(AccelerateInterpolator()).start()
+            cr.animate().translationX(0f).setDuration(380).setInterpolator(AccelerateInterpolator()).start()
+            ui.postDelayed({ startActivity(Intent(this, MainActivity::class.java)); overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out); finish() }, 400)
         }
     }
 }

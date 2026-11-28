@@ -1,7 +1,8 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/bg_app</item>
-        <item name="android:colorBackground">#0A1440</item>
-        <item name="android:navigationBarColor">#0A1440</item>
+        <item name="android:colorBackground">#0F1114</item>
+        <item name="android:colorAccent">#A855F7</item>
+        <item name="android:navigationBarColor">#0F1114</item>
     </style>
 </resources>
